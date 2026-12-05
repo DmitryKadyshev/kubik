@@ -224,8 +224,8 @@ bool wifi_take_recovery_request(void) {
 }
 
 static atomic_bool s_fast, s_doze;
-// A conversation: no power save. Dozing (screen off): wake for every third beacon only. Else every DTIM.
-static wifi_ps_type_t ps_mode(void) { return s_fast ? WIFI_PS_NONE : s_doze ? WIFI_PS_MAX_MODEM : WIFI_PS_MIN_MODEM; }
+// Diagnostic build: disable modem power saving in all connected states.
+static wifi_ps_type_t ps_mode(void) { return WIFI_PS_NONE; }
 static void apply_ps(void) {
     if (!s_driver_mutex) return;
     xSemaphoreTake(s_driver_mutex, portMAX_DELAY);
