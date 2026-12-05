@@ -1,0 +1,40 @@
+name: Kubik Tess NoPowerSave
+on:
+  push:
+    branches: [experiment/v0.6.4-no-powersave]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-ci
+        with:
+          lane: build
+      - name: Build Tess and test flash package
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/esp-idf/export.sh"
+          idf.py -C firmware -B "$PWD/firmware/build" -DKUBIK_CHARACTER=TESS build
+          python3 tools/test-package.py --character TESS
+          python3 tools/package-firmware.py --character TESS
+          mkdir -p dist/verified
+          unzip -q dist/kubik-firmware-tess.zip -d dist/verified
+          python3 dist/verified/flash-device.py --check
+          mv dist/kubik-firmware-tess.zip dist/kubik-firmware-tess-0.6.4-no-powersave.zip
+          git rev-parse HEAD > dist/build-commit.txt
+          sha256sum dist/kubik-firmware-tess-0.6.4-no-powersave.zip > dist/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kubik-tess-0.6.4-no-powersave
+          path: |
+            dist/kubik-firmware-tess-0.6.4-no-powersave.zip
+            dist/build-commit.txt
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
