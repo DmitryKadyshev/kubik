@@ -1,7 +1,7 @@
-name: Kubik Tess NoPowerSave
+name: Kubik Tess Desktop Display
 on:
   push:
-    branches: [experiment/v0.6.4-no-powersave]
+    branches: [feature/desktop-display]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,14 +26,14 @@ jobs:
           mkdir -p dist/verified
           unzip -q dist/kubik-firmware-tess.zip -d dist/verified
           python3 dist/verified/flash-device.py --check
-          mv dist/kubik-firmware-tess.zip dist/kubik-firmware-tess-0.6.4-no-powersave.zip
+          mv dist/kubik-firmware-tess.zip dist/kubik-firmware-tess-0.6.4-desktop-display.zip
           git rev-parse HEAD > dist/build-commit.txt
-          sha256sum dist/kubik-firmware-tess-0.6.4-no-powersave.zip > dist/SHA256SUMS
+          sha256sum dist/kubik-firmware-tess-0.6.4-desktop-display.zip > dist/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: kubik-tess-0.6.4-no-powersave
+          name: kubik-tess-0.6.4-desktop-display
           path: |
-            dist/kubik-firmware-tess-0.6.4-no-powersave.zip
+            dist/kubik-firmware-tess-0.6.4-desktop-display.zip
             dist/build-commit.txt
             dist/SHA256SUMS
           if-no-files-found: error
