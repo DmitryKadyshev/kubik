@@ -37,6 +37,9 @@ void menu_sync(void) {
     m->volume = g_settings.volume;
     m->ui_volume = g_settings.ui_volume;
     m->brightness = bright_pct();
+    m->display_mode = g_settings.display_mode;
+    m->display_timeout = g_settings.display_timeout;
+    m->idle_brightness = g_settings.idle_brightness;
     face_unlock();
 }
 
@@ -108,8 +111,12 @@ void menu_back(void) {
     uint8_t cursor = g_face.agent.cursor;
     bool refresh = open && !guide && agent_screen_navigation(AGENT_HIT_BACK, &cursor);
     face_unlock();
+    if (!open && g_face.menu.display) {
+        face_lock(); g_face.menu.display = false; face_unlock();
+        s_menu_drag_row = -1; audio_sfx(SFX_PAGE); menu_sync(); disp_wake(); return;
+    }
     if (!open && g_face.menu.sound) {
-        face_lock(); g_face.menu.sound = false; face_unlock();
+        face_lock(); g_face.menu.sound = false; g_face.menu.display = false; face_unlock();
         s_menu_drag_row = -1; audio_sfx(SFX_PAGE); menu_sync(); disp_wake(); return;
     }
     if (!open) { menu_close(true); return; }
@@ -263,6 +270,7 @@ void menu_close(bool sound) {
     face_lock();
     agent_menu_hide(&g_face.agent);
     g_face.menu.sound = false;
+    g_face.menu.display = false;
     g_face.status.open = false;
     g_face.journal.open = g_face.journal.detail = false;
     face_unlock();
@@ -341,7 +349,7 @@ static bool menu_tap_agent(int row) {
 }
 
 static void lab_unlock_tap(int x, int y) {
-    if (x < 218 && !g_face.agent.open && !g_face.menu.sound) screen_lab_unlock_tap(&s_lab_unlock, x, y, now_ms());
+    if (x < 218 && !g_face.agent.open && !g_face.menu.sound && !g_face.menu.display) screen_lab_unlock_tap(&s_lab_unlock, x, y, now_ms());
 }
 static bool journal_tap(int x, int y) {
     face_lock();
@@ -379,13 +387,33 @@ void menu_tap(int x, int y) {
         agent_screen_tap(x, y);
         return;
     }
-    if (service_tap(x, y)) return;
+    if (!g_face.menu.display && service_tap(x, y)) return;
     int row = face_menu_hit(&g_face, x, y, &part);
     s_menu_touch_ms = now_ms();
     if (row < 0) return;
     menu_press(row, part);
     if (menu_tap_agent(row)) return;
     switch (row) {
+    case MENU_DISPLAY:
+        face_lock(); g_face.menu.display = true; face_unlock();
+        s_menu_drag_row = -1;
+        break;
+    case MENU_DISPLAY_BACK:
+        menu_back(); return;
+    case MENU_DISPLAY_MODE:
+        g_settings.display_mode = (g_settings.display_mode + 1) % DISPLAY_MODE_COUNT;
+        settings_save(); break;
+    case MENU_DISPLAY_TIMEOUT: {
+        static const int values[] = {30, 60, 180, 300, 600, 0};
+        unsigned i = 0;
+        while (i < sizeof values / sizeof values[0] && values[i] != g_settings.display_timeout) ++i;
+        g_settings.display_timeout = values[(i + 1) % (sizeof values / sizeof values[0])];
+        settings_save(); break;
+    }
+    case MENU_DISPLAY_IDLE:
+        g_settings.idle_brightness = g_settings.idle_brightness >= 100 ? 5 :
+                                     g_settings.idle_brightness + 5;
+        settings_save(); break;
     case MENU_VOLUME:
     case MENU_BRIGHT:
     case MENU_UI_VOLUME:
@@ -424,6 +452,7 @@ void menu_drag(int x, int y, bool first, bool last) {
 
 void menu_hold(int x, int y) {
     if (g_face.journal.open || g_face.status.open) return;
+    if (g_face.menu.display) return;
     if (s_menu && !g_face.agent.open && !g_face.menu.sound && screen_lab_entry(s_lab_unlock.ready, x, y)) {
         app_lab_open(); return;
     }
