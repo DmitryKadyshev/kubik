@@ -246,7 +246,11 @@ static void handle_activity_event(const app_ev_t *e) {
     bool new_work = (e->a && e->a != s_act_own) || (e->b && e->b != s_act_other);
     s_act_own = e->a;
     s_act_other = e->b;
-    if (new_work) wake(false);
+    if (new_work) {
+        if (g_settings.display_mode != DISPLAY_AUTO && s_power != PWR_DARK_MANUAL &&
+            s_power != PWR_GOODBYE) power_fire(PE_WAKE, false);
+        else wake(false);
+    }
     if (s_act_own) s_await_t0 = now_ms();
     app_journal_event(e);
 }
