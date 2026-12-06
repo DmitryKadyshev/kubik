@@ -224,7 +224,10 @@ void power_fire(power_event_t event, bool sound) {
     if (step.actions & PA_SCREEN_ON) disp_power(true);
     if (step.actions & PA_BRIGHT_NOW) disp_brightness_fade(user, 0);
     if (step.actions & PA_FADE_UP) disp_brightness_fade(user, 350);
-    if (step.actions & PA_FADE_DIM) disp_brightness_fade(power_brightness(PWR_DIMMED, user), 1500);
+    if (step.actions & PA_FADE_DIM) {
+        int level = user * g_settings.idle_brightness / 100;
+        disp_brightness_fade(level < 8 ? (user < 8 ? user : 8) : level, 1500);
+    }
     if (step.actions & PA_FADE_SLEEP) disp_brightness_fade(0, DARKEN_MS);
     if (step.actions & PA_FADE_GOODBYE) disp_brightness_fade(0, 1400);
     if (step.actions & PA_SCREEN_OFF) disp_power(false);
