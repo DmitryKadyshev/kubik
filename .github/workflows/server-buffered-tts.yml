@@ -24,6 +24,9 @@ jobs:
           node-version: '24.22.1'
           package-manager-cache: false
       - run: npm ci
+      - name: Install USB bridge test dependencies
+        working-directory: tools/usb-bridge
+        run: npm ci
       - run: node --test --test-timeout=30000 test/buffered-tts.test.js
       - run: npm run check
       - name: Pack local install archive
