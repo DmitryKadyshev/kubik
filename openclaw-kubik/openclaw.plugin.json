@@ -155,6 +155,31 @@
               }
             }
           },
+          "playback": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "streaming",
+                  "buffered"
+                ]
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "notifications"
+                ]
+              },
+              "maxBufferSeconds": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 120
+              }
+            }
+          },
           "allowInsecureBaseUrl": {
             "type": "boolean"
           },
@@ -215,6 +240,15 @@
         },
         "voice.liveTranscription": {
           "label": "Stream microphone audio to OpenAI gpt-live-transcribe instead of batch transcription; requires OpenAI API-key auth"
+        },
+        "playback.mode": {
+          "label": "Classic audio: streaming or fully buffered on the server"
+        },
+        "playback.scope": {
+          "label": "Buffer all classic replies or notifications only"
+        },
+        "playback.maxBufferSeconds": {
+          "label": "Maximum buffered audio duration (seconds)"
         },
         "tts": {
           "label": "Kubik TTS override (same shape as the top-level tts block)"
