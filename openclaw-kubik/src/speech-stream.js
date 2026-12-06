@@ -12,6 +12,7 @@ export class SpeechStream {
     this.carry = null; this.gen = null; this.spokenChars = 0; this.failed = null; this.inFlightBytes = 0;
     // inShow tracks an unclosed [[show]] block; shown is the current device card.
     this.inShow = false; this.chunked = false; this.shown = ''; this.textOnly = false;
+    this.prepared = []; this.preparedBytes = 0;
     this.done = new Promise((resolve, reject) => { this.resolve = resolve; this.reject = reject; });
     this.done.catch(() => {});
   }
@@ -47,6 +48,7 @@ export class SpeechStream {
   cancel() {
     this.cancelled = true;
     this.items.length = 0;
+    this.prepared.length = 0; this.preparedBytes = 0;
     this.#wakeProducer();
   }
 
