@@ -438,7 +438,7 @@ export class KubikServer {
     const session = new DeviceSession({
       ws, device, engine, log: this.log, screenEmojiAtlas: this.screenEmojiAtlas,
       lastGen: previous?.gen ?? this.#lastGen.get(deviceId) ?? 0, sessionId: `s-${admission}`, volume: this.account.volume ?? hello.volume,
-      agentControl: this.agentControl, textMode: this.account.text ?? 'auto',
+      agentControl: this.agentControl, textMode: this.account.text ?? 'auto', playback: this.account.playback,
       onActivity: () => this.setStatus({ lastInboundAt: Date.now() }),
       authorize, current: () => this.#sessions.get(deviceId),
       dispatch: async (turn) => {
