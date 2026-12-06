@@ -123,11 +123,13 @@ typedef struct {
 } body_t;
 
 // Settings menu, drawn instead of the character (a long BOOT press opens it).
-typedef enum { MENU_VOLUME = 0, MENU_BRIGHT, MENU_ACTIONS, MENU_AGENT, MENU_GUIDE, MENU_STATUS, MENU_UI_VOLUME, MENU_EVENTS, MENU_ROWS } menu_row_t;
+typedef enum { MENU_VOLUME = 0, MENU_BRIGHT, MENU_ACTIONS, MENU_AGENT, MENU_GUIDE, MENU_STATUS, MENU_UI_VOLUME, MENU_EVENTS, MENU_DISPLAY, MENU_DISPLAY_MODE, MENU_DISPLAY_TIMEOUT, MENU_DISPLAY_IDLE, MENU_DISPLAY_BACK, MENU_ROWS } menu_row_t;
 typedef enum { MT_POWER = 0, MT_RESET, MT_COUNT } menu_text_t;
 typedef struct {
     bool open;
     bool sound;                 // separate speech and interface controls
+    bool display;               // display preferences subpage
+    int display_mode, display_timeout, idle_brightness;
     bool service;               // hidden factory-reset control revealed for this menu visit
     float k;                     // 0 closed .. 1 open (animated by face_update)
     const char *txt[MT_COUNT];   // words, set by the app (menu_text_t)
