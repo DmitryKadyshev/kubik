@@ -241,7 +241,9 @@ static bool activity_pending(void) {
     face_lock();
     bool card = g_face.card_n > 0;
     face_unlock();
-    return app_voice_live_active() || s_talk != TALK_IDLE || s_act_own || s_gen >= 0 || audio_stream_playing() ||
+    return app_voice_live_active() || s_talk != TALK_IDLE || s_act_own ||
+           (g_settings.display_mode != DISPLAY_AUTO && s_online && s_act_other) ||
+           s_gen >= 0 || audio_stream_playing() ||
            s_setup || s_pair_code[0] || card || s_menu;
 }
 
@@ -291,8 +293,21 @@ static void tick_sleep(int64_t t) {
     bool debug = t < s_debug_until;
     if ((debug && s_power != PWR_AWAKE) || (busy && s_power == PWR_DIMMED)) wake(false);
     if (busy || debug) s_last_activity = t;
-    power_event_t idle = power_idle_event(s_power, t - s_last_activity);
-    if (idle != PE_NONE) power_fire(idle, false);
+    // A manually dark screen stays dark. Desktop uses confirmed external power.
+    bool external = link_usb_host_present() || s_pmic_charging;
+    bool keep_lit = g_settings.display_mode == DISPLAY_ALWAYS ||
+                    (g_settings.display_mode == DISPLAY_DESKTOP && external) ||
+                    g_settings.display_timeout == 0;
+    int64_t elapsed = t - s_last_activity;
+    int64_t timeout = (int64_t)g_settings.display_timeout * 1000;
+    int64_t dim = timeout > 0 && timeout < DIM_MS ? timeout / 2 : DIM_MS;
+    if (s_power == PWR_SLEEPING) {
+        if (keep_lit) power_fire(PE_WAKE, false);
+        else if (elapsed > timeout + DARKEN_MS + 500) power_fire(PE_IDLE_DARK, false);
+    } else if (s_power == PWR_AWAKE || s_power == PWR_DIMMED) {
+        if (!keep_lit && elapsed > timeout) power_fire(PE_IDLE_SLEEP, false);
+        else if (s_power == PWR_AWAKE && elapsed > dim) power_fire(PE_IDLE_DIM, false);
+    }
 }
 
 // The app task's tick: relaxed while the screen is dark and nothing is going on (events still wake it).
