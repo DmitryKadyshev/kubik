@@ -338,6 +338,11 @@ export class DeviceSession {
     if (stream.failed || stream.cancelled || stream.epoch !== this.epoch) return;
     if (stream.textOnly || this.volume < 20 || !Number.isFinite(this.volume) || this.engine.canSpeak === false) {
       stream.textOnly = true;
+      const previous = stream.prepared.splice(0);
+      stream.preparedBytes = 0;
+      for (const item of previous) {
+        if (!item.screenShown && this.textMode !== 'always') this.#show(stream, item.text);
+      }
       return this.#speakSegment(stream, segment);
     }
     const abort = new AbortController();
