@@ -294,7 +294,10 @@ static void tick_sleep(int64_t t) {
     if ((debug && s_power != PWR_AWAKE) || (busy && s_power == PWR_DIMMED)) wake(false);
     if (busy || debug) s_last_activity = t;
     // A manually dark screen stays dark. Desktop uses confirmed external power.
-    bool external = link_usb_host_present() || s_pmic_charging;
+    face_lock();
+    bool usb_power = g_face.usb_power;
+    face_unlock();
+    bool external = link_usb_host_present() || s_pmic_charging || usb_power;
     bool keep_lit = g_settings.display_mode == DISPLAY_ALWAYS ||
                     (g_settings.display_mode == DISPLAY_DESKTOP && external) ||
                     g_settings.display_timeout == 0;
