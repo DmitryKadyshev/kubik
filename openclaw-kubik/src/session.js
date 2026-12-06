@@ -40,8 +40,8 @@ export class DeviceSession {
   #outputLease = new SessionOutputLease({ idle: () => this.activeGen == null && !this.#outputCancel });
 
   constructor({ ws, device, engine, dispatch, authorize = async () => true, log = () => {}, onActivity = () => {}, lastGen = 0,
-    sessionId, volume = 0, textMode = 'auto', agentControl, current = () => this }) {
-    Object.assign(this, { ws, device, engine, dispatch, authorize, log, onActivity, sessionId, volume, textMode, current });
+    sessionId, volume = 0, textMode = 'auto', playback = {}, agentControl, current = () => this }) {
+    Object.assign(this, { ws, device, engine, dispatch, authorize, log, onActivity, sessionId, volume, textMode, playback, current });
     this.gen = lastGen;
     this.epoch = 0;
     this.pacer = new SpeechPacer({
@@ -303,11 +303,16 @@ export class DeviceSession {
         const segment = stream.take();
         if (segment) {
           stream.inFlightBytes = segment.pcm?.length ?? 0;
-          try { await this.#speakSegment(stream, segment); }
+          try {
+            if (this.#buffered(stream)) await this.#prepareSegment(stream, segment);
+            else await this.#speakSegment(stream, segment);
+          }
           finally { stream.inFlightBytes = 0; }
           continue;
         }
         if (!stream.ended) { await this.#idleWait(); continue; }
+        if (stream.prepared.length) await this.#playPrepared(stream);
+        if (this.#closed) return;
         this.#streams.shift();
         await this.#finishStream(stream);
       }
@@ -322,6 +327,70 @@ export class DeviceSession {
     }
   }
   #idleWait() { return new Promise((resolve) => { this.#wakeWorker = () => { this.#wakeWorker = null; resolve(); }; }); }
+
+  #buffered(stream) {
+    return this.playback.mode === 'buffered' &&
+      (!this.engine.voiceMode || this.engine.voiceMode === 'classic') &&
+      !stream.live && (stream.kind === 'notify' || (stream.kind === 'reply' && this.playback.scope !== 'notifications'));
+  }
+
+  async #prepareSegment(stream, segment) {
+    if (stream.failed || stream.cancelled || stream.epoch !== this.epoch) return;
+    if (stream.textOnly || this.volume < 20 || !Number.isFinite(this.volume) || this.engine.canSpeak === false) {
+      stream.textOnly = true;
+      return this.#speakSegment(stream, segment);
+    }
+    const abort = new AbortController();
+    this.#speechAbort = abort;
+    const valid = () => !abort.signal.aborted && !stream.cancelled && stream.epoch === this.epoch && !this.#closed;
+    const limit = Math.min(120, Math.max(5, this.playback.maxBufferSeconds ?? 120)) * 1000 * BYTES_PER_MS;
+    const chunks = [];
+    let bytes = 0;
+    let overflow = false;
+    stream.bufferStarted ??= performance.now();
+    try {
+      const result = await this.engine.speak(segment.text, {
+        signal: abort.signal,
+        onAudio: (pcm) => {
+          if (!valid() || overflow || !pcm?.length) return;
+          if (pcm.length % 2 || stream.preparedBytes + bytes + pcm.length > limit) {
+            overflow = true; return;
+          }
+          stream.trace.source(pcm.length);
+          chunks.push(Buffer.from(pcm));
+          bytes += pcm.length;
+        },
+      });
+      if (!valid()) return;
+      if (overflow || result?.cancelled || !bytes) throw Error(overflow ? 'buffer limit or invalid PCM' : 'no complete TTS audio');
+      stream.prepared.push({ ...segment, pcm: Buffer.concat(chunks, bytes) });
+      stream.preparedBytes += bytes;
+    } catch (error) {
+      if (!valid()) return;
+      this.log(`kubik: ${this.device.id} buffered speech failed: ${error?.message ?? error}; showing text`);
+      stream.textOnly = true;
+      const previous = stream.prepared.splice(0);
+      stream.preparedBytes = 0;
+      for (const item of [...previous, segment]) {
+        if (!item.screenShown && this.textMode !== 'always') this.#show(stream, item.text);
+      }
+    } finally {
+      if (this.#speechAbort === abort) this.#speechAbort = null;
+    }
+  }
+
+  async #playPrepared(stream) {
+    const prepared = stream.prepared.splice(0);
+    const bytes = stream.preparedBytes;
+    stream.preparedBytes = 0;
+    this.log(`kubik: ${this.device.id} tts buffer ready audioMs=${Math.round(bytes / BYTES_PER_MS)} bytes=${bytes} segments=${prepared.length} buildMs=${Math.round(performance.now() - stream.bufferStarted)} sourceGapMs=${stream.trace.summary().sourceGapMs}`);
+    for (const segment of prepared) {
+      if (stream.cancelled || stream.epoch !== this.epoch || this.#closed || stream.failed) break;
+      if (stream.timing && !stream.timing.audio) logRecordedLatency(this.log, this.device.id, stream.timing);
+      await this.#speakSegment(stream, segment);
+      if (stream.gen != null && !stream.textOnly && !stream.cancelled && stream.epoch === this.epoch) stream.spokenChars += segment.text.length;
+    }
+  }
 
   async #speakSegment(stream, segment) {
     if (stream.failed) return;
