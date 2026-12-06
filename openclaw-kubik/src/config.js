@@ -48,6 +48,11 @@ export const channelSchema = {
     } },
     devices: { type: 'object', propertyNames: { pattern: DEVICE_ID_PATTERN }, additionalProperties: deviceSchema },
     voice: voiceSchema,
+    playback: { type: 'object', additionalProperties: false, properties: {
+      mode: { type: 'string', enum: ['streaming', 'buffered'] },
+      scope: { type: 'string', enum: ['all', 'notifications'] },
+      maxBufferSeconds: { type: 'integer', minimum: 5, maximum: 120 },
+    } },
     allowInsecureBaseUrl: boolean,
     volume: { type: 'integer', minimum: 0, maximum: 100 },
     defaultTo: string,
@@ -70,6 +75,9 @@ export const uiHints = {
   'voice.provider': { label: 'Voice engine: openclaw = configured Gateway STT/TTS (default), openai-http = an OpenAI-compatible /audio API' },
   'voice.mode': { label: 'Classic STT/TTS, OpenAI Realtime, or GPT-Live voice of the same agent (native modes require Gateway OpenAI API-key auth)' },
   'voice.liveTranscription': { label: 'Stream microphone audio to OpenAI gpt-live-transcribe instead of batch transcription; requires OpenAI API-key auth' },
+  'playback.mode': { label: 'Classic audio: streaming or fully buffered on the server' },
+  'playback.scope': { label: 'Buffer all classic replies or notifications only' },
+  'playback.maxBufferSeconds': { label: 'Maximum buffered audio duration (seconds)' },
   tts: { label: 'Kubik TTS override (same shape as the top-level tts block)' },
   allowInsecureBaseUrl: { label: 'Allow http:// voice provider (local mock only)' },
 };
@@ -185,7 +193,11 @@ export function resolveAccount(cfg, requestedId, { env = process.env, readSecret
   const configured = isRecord(cfg?.channels?.[CHANNEL_ID]) && section.enabled !== false;
   return {
     accountId, name: section.name, enabled: section.enabled !== false, configured,
-    listen, devices, voice, allowInsecureBaseUrl: section.allowInsecureBaseUrl === true,
+    listen, devices, voice, playback: {
+      mode: section.playback?.mode ?? 'streaming',
+      scope: section.playback?.scope ?? 'all',
+      maxBufferSeconds: section.playback?.maxBufferSeconds ?? 120,
+    }, allowInsecureBaseUrl: section.allowInsecureBaseUrl === true,
     volume: section.volume, text: section.text ?? 'auto', defaultTo: section.defaultTo ? normalizeDeviceId(section.defaultTo) : undefined,
     config: section,
   };
