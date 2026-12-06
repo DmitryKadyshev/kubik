@@ -23,7 +23,8 @@ static const tile_t k_tiles[] = {
     [MENU_VOLUME] = {72, 226, 52, 158},
     [MENU_BRIGHT] = {188, 226, 52, 158},
     [MENU_AGENT] = {356, 144, 104, 76},
-    [MENU_GUIDE] = {356, 308, 104, 76},
+    [MENU_GUIDE] = {356, 270, 104, 38},
+    [MENU_DISPLAY] = {356, 350, 104, 34},
 };
 static const tile_t k_events = {272, 36, 54, 28};
 static const tile_t k_sound[2] = {{132, 226, 100, 158}, {348, 226, 100, 158}};
@@ -85,7 +86,17 @@ static int bottom_row_hit(const face_menu_t *menu, int x, int y, int *part) {
 int face_menu_hit(const face_t *f, int x, int y, int *part) {
     *part = 0;
     if (!f->menu.open || f->menu.k < 1.f) return -1;
+    if (f->menu.display) {
+        if (x >= 40 && x <= 440) {
+            if (y >= 80 && y <= 170) return MENU_DISPLAY_MODE;
+            if (y >= 182 && y <= 272) return MENU_DISPLAY_TIMEOUT;
+            if (y >= 284 && y <= 374) return MENU_DISPLAY_IDLE;
+            if (y >= 396 && y <= 460) return MENU_DISPLAY_BACK;
+        }
+        return -1;
+    }
     if (f->menu.sound) return sound_hit(x, y, part);
+    if (tile_hit(&k_tiles[MENU_DISPLAY], x, y)) return MENU_DISPLAY;
     if (events_hit(&f->menu, x, y)) return MENU_EVENTS;
     for (int r = 0; r < MENU_UI_VOLUME; r++) {
         if (r == MENU_ACTIONS || r == MENU_STATUS || !tile_hit(&k_tiles[r], x, y)) continue;
@@ -246,13 +257,38 @@ static void draw_navigation(scene_t *s, const face_menu_t *m, float k) {
     }
 }
 
+static void draw_display_settings(scene_t *s, const face_menu_t *m) {
+    static const char *const modes[] = {"Automatic", "Wake on activity", "Always on", "Desktop"};
+    char timeout[32], idle[32];
+    snprintf(timeout, sizeof timeout, m->display_timeout ? "%d sec" : "Never", m->display_timeout);
+    snprintf(idle, sizeof idle, "%d%%", m->idle_brightness);
+    const char *mode = modes[m->display_mode >= 0 && m->display_mode < 4 ? m->display_mode : 1];
+    const char *labels[] = {"Mode", "Screen timeout", "Idle brightness"};
+    const char *values[] = {mode, timeout, idle};
+    sc_label(s, TXT_CHOICE, "Display", 240, 36, 0, COL_PLUSH, 1);
+    for (int i = 0; i < 3; ++i) {
+        float y = 125 + 102 * i;
+        sc_rbox(s, 240, y, 200, 45, 28, 0, COL_TILE, 1);
+        sc_label(s, TXT_ACTION, labels[i], 240, y - 18, 0, COL_PLUSH, 1);
+        sc_label(s, TXT_CHOICE, values[i], 240, y + 15, 0, COL_MINT, 1);
+    }
+    sc_rbox(s, 240, 428, 140, 32, 24, 0, COL_TILE, 1);
+    sc_label(s, TXT_CHOICE, "Back", 240, 428, 0, COL_PLUSH, 1);
+}
+
 void draw_menu(face_t *f, scene_t *s) {
     const face_menu_t *m = &f->menu;
     float k = clampf((m->k - MENU_SWAP) / (1 - MENU_SWAP), 0, 1);
     if (k <= 0) return;
+    if (m->display) { draw_display_settings(s, m); return; }
     float pt = m->pressed_t;
     draw_menu_sliders(s, m, k, pt);
-    if (!m->sound) { draw_menu_actions(s, m, k, pt); draw_navigation(s, m, k); }
+    if (!m->sound) {
+        draw_menu_actions(s, m, k, pt); draw_navigation(s, m, k);
+        const tile_t *d = &k_tiles[MENU_DISPLAY];
+        draw_tile(s, d, k, m->pressed == MENU_DISPLAY, pt, COL_TILE);
+        sc_label(s, TXT_CHOICE, "Display", d->cx, d->cy, 0, COL_MINT, k);
+    }
     else {
         sc_label(s, TXT_ACTION, "Speech", k_sound[0].cx, 424, 0, COL_MINT, 1);
         sc_label(s, TXT_ACTION, "Interface", k_sound[1].cx, 424, 0, COL_MINT, 1);
