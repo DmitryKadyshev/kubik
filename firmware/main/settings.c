@@ -57,6 +57,9 @@ static void set_defaults(settings_t *s) {
     s->volume = 100;
     s->ui_volume = 100;
     s->brightness = 200;
+    s->display_mode = DISPLAY_ACTIVITY;
+    s->display_timeout = 180;
+    s->idle_brightness = 30;
 }
 
 static int load_volume(nvs_handle_t h, const char *key, int fallback) {
@@ -159,6 +162,13 @@ void settings_load(void) {
         s->volume = load_volume(h, "volume", 100);
         s->ui_volume = load_volume(h, "ui_volume", s->volume);
         s->brightness = get_int(h, "bright", 200);
+        int mode = get_int(h, "display_mode", DISPLAY_ACTIVITY);
+        s->display_mode = mode >= 0 && mode < DISPLAY_MODE_COUNT ? mode : DISPLAY_ACTIVITY;
+        int timeout = get_int(h, "display_time", 180);
+        s->display_timeout = timeout == 0 || timeout == 30 || timeout == 60 || timeout == 180 ||
+                             timeout == 300 || timeout == 600 ? timeout : 180;
+        int idle = get_int(h, "idle_bright", 30);
+        s->idle_brightness = idle >= 5 && idle <= 100 ? idle : 30;
         s->greeted = get_int(h, "greeted", 0);
         s->event_overlay = get_int(h, "event_overlay", 0) == 1;
         s->guide_done = get_int(h, "guide_done", 0) == 1;
@@ -182,6 +192,9 @@ static esp_err_t save_preferences(nvs_handle_t h, const settings_t *s) {
     if (err == ESP_OK) err = nvs_set_i32(h, "volume", s->volume);
     if (err == ESP_OK) err = nvs_set_i32(h, "ui_volume", s->ui_volume);
     if (err == ESP_OK) err = nvs_set_i32(h, "bright", s->brightness);
+    if (err == ESP_OK) err = nvs_set_i32(h, "display_mode", s->display_mode);
+    if (err == ESP_OK) err = nvs_set_i32(h, "display_time", s->display_timeout);
+    if (err == ESP_OK) err = nvs_set_i32(h, "idle_bright", s->idle_brightness);
     if (err == ESP_OK) err = nvs_set_i32(h, "greeted", s->greeted);
     if (err == ESP_OK) err = nvs_set_i32(h, "event_overlay", s->event_overlay);
     const char *const retired[] = {"character", "tiltgain", "tiltinv", "vengine", "vname"};
