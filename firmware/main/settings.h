@@ -23,6 +23,10 @@ typedef struct {
     char password[65];
 } wifi_profile_t;
 
+typedef enum {
+    DISPLAY_AUTO = 0, DISPLAY_ACTIVITY, DISPLAY_ALWAYS, DISPLAY_DESKTOP, DISPLAY_MODE_COUNT
+} display_mode_t;
+
 typedef struct {
     // The saved list is authoritative. wifi_ssid/password name the profile the
     // station is currently trying (or the newest one from setup).
@@ -41,6 +45,9 @@ typedef struct {
     int volume;      // speech, 0..100; host volume contract
     int ui_volume;   // interface / character sounds, 0..100
     int brightness;  // 10..255
+    display_mode_t display_mode;
+    int display_timeout; // seconds; 0 = never
+    int idle_brightness; // percent of normal brightness
     bool greeted;    // first-run greeting played
     bool event_overlay; // show recent agent events above the home character
     bool guide_done; // first-use tour completed or explicitly skipped
