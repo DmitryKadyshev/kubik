@@ -40,6 +40,8 @@ static link_handlers_t s_h;
 static atomic_int s_via;
 static atomic_uint s_session;
 static atomic_bool s_host_seen, s_wifi_allowed = true;
+static atomic_bool s_usb_preferred;
+void link_set_usb_preferred(bool preferred) { atomic_store(&s_usb_preferred, preferred); }
 static atomic_uint s_host_ms, s_wifi_pause_until_ms;
 // Route delivery and public send/destroy operations have separate owners.
 static SemaphoreHandle_t s_route_mtx, s_ws_io_mtx;
@@ -366,7 +368,7 @@ static bool manager_wifi_ok(void) {
 // Called with the route mutex held; USB is offered only when Wi-Fi has no session in flight.
 static bool manager_usb_probe_locked(manager_state_t *s) {
     bool wanted = !s_ws_ready && !(s_ws_connected && s_ws_hello_sent) &&
-        (!s->wifi_ok || (int32_t)(s->now - s_ws_down_ms) >= USB_DROP_GRACE_MS);
+        (atomic_load(&s_usb_preferred) || !s->wifi_ok || (int32_t)(s->now - s_ws_down_ms) >= USB_DROP_GRACE_MS);
     if (!link_usb_host_present()) {
         s_usb_ready = false; s_probe_epoch = 0;
         if (atomic_load(&s_via) == VIA_USB) set_via_locked(VIA_NONE);
@@ -383,6 +385,19 @@ static void manager_pin_locked(manager_state_t *s) {
     if (s_ws_ready) link_pin_keep(false, 0);
     if (s_usb_ready) link_pin_keep(true, s_usb_epoch);
     if (link_pin_take_mismatch()) atomic_store(&s_problem, LINK_KEY_CHANGED);
+}
+// Stop direct WSS before starting a preferred USB probe. Failed/expired probes
+// release Wi-Fi immediately; the bridge retries with a new epoch.
+static bool manager_prefer_usb(void) {
+    if (!atomic_load(&s_usb_preferred) || !link_usb_host_present()) return false;
+    xSemaphoreTake(s_route_mtx, portMAX_DELAY);
+    bool preferred = s_usb_ready ||
+        ((s_usb_status == USB_PROBING || s_usb_status == USB_READY) &&
+         (s_probe_epoch != s_usb_epoch || usb_probe_pending_locked(now_ms())));
+    bool stop = preferred && s_ws != NULL;
+    xSemaphoreGive(s_route_mtx);
+    if (stop) ws_stop();
+    return preferred;
 }
 static void manager_snapshot(manager_state_t *s) {
     xSemaphoreTake(s_route_mtx, portMAX_DELAY);
@@ -472,7 +487,9 @@ static void manager_task(void *arg) {
     for (;;) {
         if (muse_backend_selected()) { vTaskDelay(pdMS_TO_TICKS(200)); continue; }
         manager_state_t s = {.now = now_ms(), .wifi_ok = manager_wifi_ok()};
-        manager_snapshot(&s); manager_send_hello(&s); manager_send_challenge(&s); manager_wifi_step(&s, &retry);
+        bool prefer_usb = manager_prefer_usb();
+        manager_snapshot(&s); manager_send_hello(&s); manager_send_challenge(&s);
+        if (!prefer_usb) manager_wifi_step(&s, &retry);
         link_poke_tick(s.now);
         vTaskDelay(pdMS_TO_TICKS(200));
     }
@@ -483,6 +500,7 @@ static void muse_route(bool ready) {
     xSemaphoreGive(s_route_mtx);
 }
 void link_init(const link_handlers_t *h) {
+    link_set_usb_preferred(g_settings.usb_preferred);
     s_h = *h;
     s_route_mtx = xSemaphoreCreateMutex();
     s_ws_io_mtx = xSemaphoreCreateMutex();
