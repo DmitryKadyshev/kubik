@@ -1,0 +1,52 @@
+name: Kubik Bridge Windows
+on:
+  push:
+    branches: [feature/windows-usb-bridge]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tools/usb-bridge-windows
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - run: npm install --no-audit --no-fund
+      - run: node stage.cjs
+      - name: Syntax and protocol checks
+        shell: pwsh
+        run: |
+          node --check main.cjs
+          node --check preload.cjs
+          node --check renderer.js
+          node --check bridge-worker.cjs
+          node --input-type=module -e "import('./vendor/tools/usb-bridge/bridge.mjs').then(m=>{if(typeof m.runBridge!=='function')process.exit(1)})"
+      - name: Build Windows installer and portable
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist -- --publish never
+      - name: Checksums
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem dist -Filter '*.exe' -File
+          if ($files.Count -lt 2) { throw 'Expected installer and portable executable' }
+          $files | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() )  $($_.Name)" } | Set-Content dist/SHA256SUMS
+          git rev-parse HEAD | Set-Content dist/build-commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kubik-Bridge-Windows-x64
+          path: |
+            tools/usb-bridge-windows/dist/*.exe
+            tools/usb-bridge-windows/dist/SHA256SUMS
+            tools/usb-bridge-windows/dist/build-commit.txt
+          if-no-files-found: error
+          retention-days: 30
