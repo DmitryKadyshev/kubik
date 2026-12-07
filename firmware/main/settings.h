@@ -45,6 +45,7 @@ typedef struct {
     int volume;      // speech, 0..100; host volume contract
     int ui_volume;   // interface / character sounds, 0..100
     int brightness;  // 10..255
+    bool usb_preferred; // prefer an authenticated USB bridge; Wi-Fi remains fallback
     display_mode_t display_mode;
     int display_timeout; // seconds; 0 = never
     int idle_brightness; // percent of normal brightness
