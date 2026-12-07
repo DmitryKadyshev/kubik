@@ -43,6 +43,7 @@ typedef enum {
 link_problem_t link_last_problem(void);
 
 void link_init(const link_handlers_t *h);
+void link_set_usb_preferred(bool preferred);
 void link_pause_wifi(uint32_t ms);  // test hook: no Wi-Fi route for ms, then it resumes by itself
 bool link_send_duplex_in_session(uint8_t turn, const uint8_t *ima, uint32_t session);
 void link_set_wifi_allowed(bool allowed);
