@@ -34,6 +34,8 @@ const run = (command, args) => new Promise((resolve) => {
 
 /** Why the port must not be opened now ("esptool (pid 123)"), or null when nothing else has it. */
 export async function portBusyReason(path, exec = run, self = process.pid) {
+  // Windows COM handles are opened exclusively by SerialPort; Unix process tools are not available.
+  if (process.platform === 'win32') return null;
   const listed = (await exec('pgrep', ['-fl', 'esptool|idf\\.py|flash-device|openocd'])).split('\n')
     .map((line) => line.trim().match(/^(\d+)\s+(.*)$/)).filter((match) => match && Number(match[1]) !== self);
   for (const [, pid, command] of listed) {
