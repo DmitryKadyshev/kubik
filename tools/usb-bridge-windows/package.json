@@ -36,14 +36,16 @@
       "target": [
         "nsis",
         "portable"
-      ],
-      "artifactName": "Kubik-Bridge-Windows-${arch}-${target}.${ext}"
+      ]
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Kubik-Bridge-Windows-${arch}-Setup.${ext}"
     },
-    "artifactName": "Kubik-Bridge-Windows-${arch}-${target}.${ext}"
+    "portable": {
+      "artifactName": "Kubik-Bridge-Windows-${arch}-Portable.${ext}"
+    }
   }
 }
