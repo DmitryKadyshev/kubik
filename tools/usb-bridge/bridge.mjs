@@ -163,7 +163,7 @@ async function runConfig(opts) {
   }
 }
 
-async function runBridge(opts) {
+export async function runBridge(opts) {
   let port = null;
   let writer = null;
   const policy = new PortPolicy();
@@ -301,7 +301,7 @@ async function runBridge(opts) {
 
   async function attach() {
     const path = opts.port || (await findPort());
-    if (!path || !fs.existsSync(path)) {
+    if (!path || (process.platform !== 'win32' && !fs.existsSync(path))) {
       policy.portGone();
       retry();
       return;
@@ -318,6 +318,7 @@ async function runBridge(opts) {
     try {
       port = await openQuietly(path);
     } catch (e) {
+      if (process.platform === 'win32' && e.message !== lastBusy) { log('COM open failed:', e.message); lastBusy = e.message; }
       policy.failed();
       retry();
       return;
