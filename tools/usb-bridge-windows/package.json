@@ -19,7 +19,7 @@
   "build": {
     "appId": "io.github.dmitrykadyshev.kubikbridge",
     "productName": "Kubik Bridge",
-    "asar": true,
+    "asar": false,
     "files": [
       "main.cjs",
       "preload.cjs",
@@ -43,6 +43,7 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true
-    }
+    },
+    "artifactName": "Kubik-Bridge-Windows-${arch}-${target}.${ext}"
   }
 }
