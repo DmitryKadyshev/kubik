@@ -69,3 +69,5 @@ float mascot_card_top(const face_t *f);
 void mascot_layout_update(face_t *f, float dt);
 void mascot_layout_draw(face_t *f, scene_t *s);
 void mascot_status_draw(face_t *f, scene_t *s);
+
+void draw_mascot_bubble_icon(scene_t *s, int icon, float x, float y, float r, float t, float a);
