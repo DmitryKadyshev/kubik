@@ -99,11 +99,27 @@ void face_mascot_draw(face_t *f, scene_t *s) {
     float open_r=1-clampf(fmaxf(f->blink,v[P_LTR]),0,1);
     if (sleep) {open_l=open_r=0;happy=0;}
     float size=clampf(v[P_EH]/72.f,.8f,1.12f);
+    // Only the active conversation gets task-specific expressions.
+    // Background jobs retain the calm face and the independent status header.
+    float focus=0;
+    if(f->mode==MODE_THINKING && !sleep) {
+        switch(f->bub_icon) {
+        case BUB_CODE: gx=17*sinf(f->t*2.2f); gy=-7; focus=.14f; break;
+        case BUB_TOOL: case BUB_BUILD: focus=.22f; gy=7; break;
+        case BUB_WEB: gx=16*sinf(f->t*1.7f); gy=-12; size=1.08f; break;
+        case BUB_DEPLOY: happy=fmaxf(happy,.72f); gy=-14; break;
+        case BUB_COMPACT: focus=.32f; break;
+        case BUB_BUSY: gy=-18; focus=.10f; break;
+        default: break;
+        }
+        open_l*=1-focus;
+        open_r*=1-focus;
+    }
     s->bg=rgb565(BG);
     // Brows follow emotional tilt; pink strokes are deliberately broad for distance readability.
     for(int i=0;i<2;i++){
         float x=i?343:137, sign=i?1:-1;
-        float tilt=v[i?P_LAR:P_LAL]*sign;
+        float tilt=(v[i?P_LAR:P_LAL]+focus)*sign;
         float by=79+y+(thinking && i==0?13:0);
         sc_arc(s,x,by+31,38,.78f,12,PI+tilt,PINK,sleep?.5f:1);
     }
