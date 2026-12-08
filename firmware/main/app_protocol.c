@@ -176,6 +176,11 @@ static bool config_save_connection(cJSON *j, bool *connection_change, char *repl
     return false;
 }
 static void config_set_values(cJSON *j, char *reply, size_t cap) {
+    cJSON *skin = cJSON_GetObjectItem(j, "mascot_skin");
+    if (skin && (!cJSON_IsBool(skin) || KUBIK_CHARACTER != CHARACTER_TESS)) {
+        snprintf(reply, cap, "{\"ok\":false,\"error\":\"mascot_skin requires Tess and boolean\"}");
+        return;
+    }
     cJSON *preferred = cJSON_GetObjectItem(j, "usb_preferred");
     if (preferred && !cJSON_IsBool(preferred)) {
         snprintf(reply, cap, "{\"ok\":false,\"error\":\"usb_preferred must be boolean\"}");
@@ -200,6 +205,12 @@ static void config_set_values(cJSON *j, char *reply, size_t cap) {
     if (cJSON_IsNumber(brightness) && brightness->valueint >= 10 && brightness->valueint <= 255) {
         g_settings.brightness = brightness->valueint;
         if (!power_is_asleep(s_power)) disp_brightness_fade(power_brightness(s_power, brightness->valueint), 300);
+    }
+    if (skin) {
+        face_lock();
+        g_settings.mascot_skin = cJSON_IsTrue(skin);
+        g_face.mascot_skin = g_settings.mascot_skin;
+        face_unlock();
     }
     if (preferred) {
         g_settings.usb_preferred = cJSON_IsTrue(preferred);
@@ -443,6 +454,7 @@ static void config_info(char *reply, size_t cap) {
     status_json_bool(info, "charging", power.charging);
     status_json_bool(info, "usb_power", power.usb_power);
     status_json_bool(info, "power_known", power.power_known);
+    status_json_bool(info, "mascot_skin", KUBIK_CHARACTER == CHARACTER_TESS && g_settings.mascot_skin);
     status_json_bool(info, "usb_preferred", g_settings.usb_preferred);
     status_json_bool(info, "wifi_connected", wifi_sta_connected());
     status_json_bool(info, "server_pinned", g_settings.server_pinned);
