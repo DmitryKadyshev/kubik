@@ -384,6 +384,7 @@ static void display_task(void *arg) {
 
 static void initialize_home_face(void) {
     face_init(&g_face);
+    g_face.mascot_skin = KUBIK_CHARACTER == CHARACTER_TESS && g_settings.mascot_skin;
     if (KUBIK_CHARACTER == CHARACTER_TESS) {
         tess_games_restore(&g_face, g_settings.tess_progress);
         tess_games_restore_sky(&g_face, g_settings.sky_progress);
