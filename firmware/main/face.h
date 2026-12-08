@@ -214,6 +214,7 @@ typedef struct {
 
 typedef struct {
     character_t character;
+    bool mascot_skin; // full-screen face, retaining Tess firmware identity
     float tess_phase, tess_energy;  // only advanced for Tess
     float tess_position[TESS_N][3], tess_velocity[TESS_N][3];
     float tess_target[TESS_N][3];   // spring targets; half the points are re-shaped per frame (no FPU)
