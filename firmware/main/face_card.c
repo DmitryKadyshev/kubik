@@ -7,12 +7,20 @@
 #define CARD_TEXT_W 404.f
 #define CARD_CY 268.f
 
-static int card_pages(const face_t *f) { return (f->card_n + FACE_CARD_PAGE - 1) / FACE_CARD_PAGE; }
+static int page_size(const face_t *f) { return f->mascot_skin ? 4 : FACE_CARD_PAGE; }
+static int card_pages(const face_t *f) { int n=page_size(f); return (f->card_n+n-1)/n; }
+int face_card_rows(const face_t *f) {
+    if (!f->card_n) return 0;
+    return card_pages(f)>1 ? page_size(f) : f->card_n;
+}
+float mascot_card_top(const face_t *f) {
+    return (f->live_active ? 384.f : 444.f) - face_card_rows(f)*g_text[TXT_CARD].line - 24.f;
+}
 
 // Reading time of a page: a couple of seconds plus ~15 characters a second.
 static float card_page_secs(const face_t *f) {
-    int first = f->card_page * FACE_CARD_PAGE, bytes = 0;
-    for (int i = first; i < f->card_n && i < first + FACE_CARD_PAGE; i++) bytes += (int)strlen(f->card_buf + f->card_line[i]);
+    int first = f->card_page * page_size(f), bytes = 0;
+    for (int i = first; i < f->card_n && i < first + page_size(f); i++) bytes += (int)strlen(f->card_buf + f->card_line[i]);
     return clampf(2.5f + bytes * 0.5f * 0.07f, 4.f, 20.f);  // bytes/2: mostly two-byte Cyrillic
 }
 
@@ -160,12 +168,32 @@ void draw_card(face_t *f, scene_t *s) {
     float a = clampf(f->card_t / 0.2f, 0, 1);
     if (f->card_left > 0) a *= clampf(f->card_left / 0.35f, 0, 1);
     if (a < 0.01f) return;
-    int first = f->card_page * FACE_CARD_PAGE;
-    int n = (int)fminf(f->card_n - first, FACE_CARD_PAGE);
+    int first = f->card_page * page_size(f);
+    int n = (int)fminf(f->card_n - first, page_size(f));
     int pages = card_pages(f);
     // The card keeps the height of a full page once the text has more than one.
-    int rows = pages > 1 ? FACE_CARD_PAGE : n;
+    int rows = face_card_rows(f);
     float hh = (rows * g_text[TXT_CARD].line + 30.f) * 0.5f;
+    if (f->mascot_skin) {
+        // Keep the text at its full font size, independent of the face transform.
+        float top=mascot_card_top(f), bottom=f->live_active?384.f:444.f;
+        float slide=(1.f-smooth01(k))*8.f;
+        uint32_t accent=0x8B76AE;
+        if (f->bub_icon==BUB_ERROR) accent=COL_CORAL;
+        else if (f->bub_icon==BUB_OK) accent=COL_MINT;
+        else if (f->bub_icon==BUB_NOT_HEARD || f->bub_icon==BUB_BUSY) accent=COL_GOLD;
+        sc_rbox(s,240,(top+bottom)*.5f+slide,222,(bottom-top)*.5f,22,0,accent,a);
+        sc_rbox(s,240,(top+bottom)*.5f+slide,220,(bottom-top)*.5f-2,20,0,0x30263E,a);
+        for(int i=0;i<n;i++) {
+            const char *line=f->card_buf+f->card_line[first+i];
+            if(*line) sc_label(s,TXT_CARD,line,CARD_TEXT_X,top+12+g_text[TXT_CARD].line*(i+.5f)+slide,-1,COL_PLUSH,a);
+        }
+        if(pages>1) {
+            char counter[24]; snprintf(counter,sizeof counter,"%d/%d",f->card_page+1,pages);
+            sc_label(s,TXT_CAPTION,counter,240,bottom+15,0,0xC6B4E5,a);
+        }
+        return;
+    }
     float cy = card_center(f, pop);
     sc_rbox(s, CX, 240, 240, 240, 0, 0, 0x000000u, a * 0.55f);  // the face steps back
     sc_rbox(s, CX, cy, CARD_TEXT_W * 0.5f + 20, hh, 26, 0, COL_PLUSH, a);
