@@ -42,7 +42,9 @@ void mascot_status_draw(face_t *f, scene_t *s) {
     if(f->bub_left>0) a*=clampf(f->bub_left/.35f,0,1);
     if(a<.01f) return;
     char line[sizeof f->bub_text+4];
-    size_t n=label_prefix(TXT_BUBBLE,f->bub_text,sizeof line-4,252.f,"...");
+    size_t n=strlen(f->bub_text);
+    if(label_width(TXT_BUBBLE,f->bub_text)>252.f)
+        n=label_prefix(TXT_BUBBLE,f->bub_text,sizeof line-4,252.f,"...");
     memcpy(line,f->bub_text,n);
     line[n]=0;
     if(f->bub_text[n]) strcat(line,"...");
