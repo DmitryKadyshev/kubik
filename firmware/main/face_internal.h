@@ -63,3 +63,9 @@ uint32_t face_color(face_t *face);
 void face_plush_draw(face_t *face, scene_t *scene, uint32_t color);
 
 void face_mascot_draw(face_t *face, scene_t *scene);
+
+int face_card_rows(const face_t *f);
+float mascot_card_top(const face_t *f);
+void mascot_layout_update(face_t *f, float dt);
+void mascot_layout_draw(face_t *f, scene_t *s);
+void mascot_status_draw(face_t *f, scene_t *s);
