@@ -214,6 +214,7 @@ typedef struct {
 
 typedef struct {
     character_t character;
+    float mascot_scale, mascot_y; // eased layout, zero until first draw
     bool mascot_skin; // full-screen face, retaining Tess firmware identity
     float tess_phase, tess_energy;  // only advanced for Tess
     float tess_position[TESS_N][3], tess_velocity[TESS_N][3];
