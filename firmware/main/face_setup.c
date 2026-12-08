@@ -121,7 +121,7 @@ void face_bubble(face_t *f, bubble_icon_t icon, const char *text, float seconds)
 #define BUBBLE_Y 44.f
 #define BUBBLE_R 21.f  // icon disc radius
 
-void draw_bubble_icon(scene_t *s, int icon, float x, float y, float r, float t, float a) {
+static void draw_bubble_icon_palette(scene_t *s, int icon, float x, float y, float r, float t, float a, bool mascot) {
     static const uint32_t disc[BUB_COUNT] = {0,         COL_REC,  COL_GOLD, COL_BLUE, COL_GREY, COL_GREY, COL_MINT,
                                              COL_MINT,  COL_GOLD, COL_REC,  COL_BLUE, COL_MINT, COL_MINT, COL_GREY,
                                              COL_BLUE,  COL_BLUE, COL_BLUE, COL_BLUE, COL_BLUE, COL_BLUE,
@@ -149,17 +149,27 @@ void draw_bubble_icon(scene_t *s, int icon, float x, float y, float r, float t, 
         [BUB_POWER] = ICON_POWER,
     };
     if (icon <= BUB_NONE || icon >= BUB_COUNT) return;
-    const uint32_t ink = COL_INK;
-    const uint32_t badge = disc[icon];
+    uint32_t ink = mascot ? 0xD6BDF0 : COL_INK;
+    uint32_t badge = mascot ? 0x50405F : disc[icon];
+    if (mascot && icon == BUB_OK) { badge = 0x34483F; ink = 0xA7C9B6; }
+    if (mascot && (icon == BUB_ERROR || icon == BUB_REC)) { badge = 0x593746; ink = 0xFFA0B6; }
+    if (mascot && (icon == BUB_NOT_HEARD || icon == BUB_BUSY)) { badge = 0x50404B; ink = 0xE2B8A0; }
     sc_circle(s, x, y, r, badge, a);
     if (icon == BUB_REC) {
         float pulse = 0.5f + 0.5f * sinf(t * 6.f);
-        sc_ring(s, x, y, r + 3.f + 3.f * pulse, 2.5f, COL_REC, a * (0.5f - 0.3f * pulse));
+        sc_ring(s, x, y, r + 3.f + 3.f * pulse, 2.5f, mascot ? 0xE88AA7 : COL_REC, a * (0.5f - 0.3f * pulse));
     }
     float size = r * 1.12f;
     if (icon == BUB_THINK) size *= 1.f + 0.035f * sinf(t * 5.f);
     else if (icon == BUB_BUSY) size *= 1.f + 0.025f * sinf(t * 3.5f);
     sc_icon(s, glyph[icon], x, y, size, ink, a);
+}
+
+void draw_bubble_icon(scene_t *s, int icon, float x, float y, float r, float t, float a) {
+    draw_bubble_icon_palette(s, icon, x, y, r, t, a, false);
+}
+void draw_mascot_bubble_icon(scene_t *s, int icon, float x, float y, float r, float t, float a) {
+    draw_bubble_icon_palette(s, icon, x, y, r, t, a, true);
 }
 
 // Pairing: a key badge, the command to run where OpenClaw lives, and the code
