@@ -67,7 +67,7 @@ void face_rub_update(face_t *f, float dt) {
     in->path = 0;
     in->turns = 0;
     if (f->emotion != EMO_LOVE) f->rub_love = false;
-    if (face_character(f) != CHARACTER_PLUSH || !ready) return;
+    if ((!f->mascot_skin && face_character(f) != CHARACTER_PLUSH) || !ready) return;
     if (r->joy) reward(f);
     if (r->stage && f->emotion == EMO_NEUTRAL) {
         if (rub_move_due(r, dt)) {
