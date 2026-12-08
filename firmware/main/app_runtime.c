@@ -430,8 +430,8 @@ static void spin_view(float q[4], float t) {
 }
 
 static void update_face_motion(face_t *f, int64_t t) {
-    input_view_active(face_character(f) == CHARACTER_TESS);
-    if (face_character(f) == CHARACTER_TESS) {
+    input_view_active(face_character(f) == CHARACTER_TESS && !f->mascot_skin);
+    if (face_character(f) == CHARACTER_TESS && !f->mascot_skin) {
         input_view_tilt(&f->tilt_x, &f->tilt_y);
         input_view_quat(f->view_q);
         if (t < s_debug_spin_until) spin_view(f->view_q, t / 1000.f);
