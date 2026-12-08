@@ -75,10 +75,14 @@ def main():
     subprocess.run(['python3', 'tools/assets/scatter-material-table.py', '--check'], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix="kubik-render-") as build:
         objects = {}
-        runs = [(name, sources, []) for name, sources in TESTS.items()]
+        only = os.environ.get("KUBIK_RENDER_TEST")
+        if only and only not in TESTS:
+            raise ValueError(f"Unknown renderer test: {only}")
+        runs = [(name, sources, []) for name, sources in TESTS.items() if not only or name == only]
         # Force the lossless store's split path too: an independent capacity boundary.
-        runs.append(("present", TESTS["present"], ["-DFRAME_STORE_BYTES=12288", "-DPRESENT_SPLIT=1"]))
-        runs.append(("present", TESTS["present"], ["-DFRAME_STORE_BYTES=8"]))
+        if not only or only == "present":
+            runs.append(("present", TESTS["present"], ["-DFRAME_STORE_BYTES=12288", "-DPRESENT_SPLIT=1"]))
+            runs.append(("present", TESTS["present"], ["-DFRAME_STORE_BYTES=8"]))
         for name, sources, defines in runs:
             if "face" in sources:
                 sources = [*sources, "agent_menu", "face_agent", "ui_text"]
