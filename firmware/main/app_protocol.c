@@ -25,6 +25,7 @@
 #include "setup.h"
 #include "version.h"
 #include "wifi.h"
+#include "tess.h"
 static const char *TAG = "app";
 static const char *const k_states[] = {"idle", "listening", "transcribing", "thinking", "speaking"};
 static int act_index(cJSON *j, const char *key) {
@@ -215,6 +216,7 @@ static void config_set_values(cJSON *j, char *reply, size_t cap) {
             g_face.dizzy_t = 0;
             tess_reset(&g_face);
             g_face.mascot_skin = g_settings.mascot_skin;
+            if (!g_face.mascot_skin) tess_set_mode(&g_face, MODE_BOOT, g_face.mode);
         }
         face_unlock();
     }
