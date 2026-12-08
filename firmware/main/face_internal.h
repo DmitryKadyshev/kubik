@@ -61,3 +61,5 @@ void draw_battery(face_t *face, scene_t *scene, bool menu);
 void draw_bubble(face_t *face, scene_t *scene);
 uint32_t face_color(face_t *face);
 void face_plush_draw(face_t *face, scene_t *scene, uint32_t color);
+
+void face_mascot_draw(face_t *face, scene_t *scene);
