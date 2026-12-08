@@ -293,7 +293,9 @@ void face_update(face_t *f, float dt) {
     dt = advance_face_clock(f, dt);
     update_mode_timers(f, dt);
     update_short_timers(f, dt);
+#if defined(ESP_PLATFORM) || defined(KUBIK_MASCOT_TEST)
     if (f->mascot_skin) mascot_layout_update(f, dt);
+#endif
     update_corner_indicators(f, dt);
     if (!f->mascot_skin) tess_games_update(f, dt);
 
