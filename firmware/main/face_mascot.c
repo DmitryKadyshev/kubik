@@ -38,7 +38,22 @@ void face_mascot_draw(face_t *f, scene_t *s) {
     const bool listening=f->mode==MODE_LISTENING;
     const bool speaking=f->mode==MODE_SPEAKING;
     const bool offline=f->mode==MODE_OFFLINE;
-    const bool love=f->emotion==EMO_LOVE && !offline && !sleep;
+    // Offline has priority over stale speech/emotion state. Use an unmistakable
+    // X___X silhouette, not the normal sad expression.
+    if (offline) {
+        s->bg=rgb565(BG);
+        const uint32_t muted=0x9D8FAFu;
+        for (int i=0;i<2;i++) {
+            float x=i?343:137;
+            sc_capsule(s,x-42,143,x+42,227,19,muted,1);
+            sc_capsule(s,x+42,143,x-42,227,19,muted,1);
+        }
+        sc_capsule(s,183,310,297,310,13,muted,1);
+        // Slow status pulse, without blinking the entire face.
+        draw_wifi(s,240,76,0xFF946E,.65f+.35f*sinf(f->t*2),0);
+        return;
+    }
+    const bool love=f->emotion==EMO_LOVE && !sleep;
     float y=clampf(f->hop*.18f,-8,8)+2*sinf(f->t*2);
     // Keep the bottom 100 px available to the standard card/live overlays.
     float ey=185+y, my=310+y;
@@ -47,7 +62,6 @@ void face_mascot_draw(face_t *f, scene_t *s) {
     float open_l=1-clampf(fmaxf(f->blink,v[P_LTL]),0,1);
     float open_r=1-clampf(fmaxf(f->blink,v[P_LTR]),0,1);
     if (sleep) {open_l=open_r=0;happy=0;}
-    if (offline) happy=0;
     float size=clampf(v[P_EH]/72.f,.8f,1.12f);
     s->bg=rgb565(BG);
     // Brows follow emotional tilt; pink strokes are deliberately broad for distance readability.
@@ -59,7 +73,7 @@ void face_mascot_draw(face_t *f, scene_t *s) {
     }
     mascot_eye(s,137,ey,open_l,happy,gx,gy,size,love);
     mascot_eye(s,343,ey,open_r,happy,gx,gy,size,love);
-    float blush=offline?0:clampf(.35f+v[P_CHEEK]*.6f,0,1);
+    float blush=clampf(.35f+v[P_CHEEK]*.6f,0,1);
     for(int side=0;side<2;side++) for(int i=0;i<3;i++){
         float x=(side?372:70)+i*13;
         sc_capsule(s,x-5,269+y+7,x+5,269+y-7,7,PINK,blush);
@@ -79,7 +93,6 @@ void face_mascot_draw(face_t *f, scene_t *s) {
         pr_clip(s,sc_rbox(s,240,my+hh*.6f,hw*.76f,hh*.55f,hh*.5f,0,PINK,1),m);
     }else{
         float curve=clampf(v[P_MCURVE],-1,1);
-        if(offline)curve=-.6f;
         sc_arc(s,240,my+(curve>=0?-24:24),35,.65f+fabsf(curve)*.4f,10,curve>=0?0:PI,PINK,1);
     }
     if(listening){
@@ -92,8 +105,6 @@ void face_mascot_draw(face_t *f, scene_t *s) {
         for(int i=0;i<3;i++)sc_circle(s,216+i*24,43,5,0xAE9CFF,.45f+.55f*(.5f+.5f*sinf(f->t*5-i)));
     }else if(sleep){
         sc_label(s,TXT_ACTION,"Z z",390,52,0,0xAE9CFF,.7f);
-    }else if(offline){
-        draw_wifi(s,240,42,COL_GREY,.8f,f->t*2);
     }else if(happy>.6f || f->emotion==EMO_SURPRISED){
         for(int i=0;i<3;i++)sc_capsule(s,390+i*12,56+i*8,397+i*14,40+i*6,7,GOLD,1);
     }
