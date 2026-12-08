@@ -311,7 +311,7 @@ void face_draw(face_t *f, scene_t *s) {
 #endif
         tess_draw(f, s);
         draw_cron(f, s);
-        if (f->offline_k > .01f) {  // no connection: its icon where the cron clock goes, instead of a bubble
+        if (!f->mascot_skin && f->offline_k > .01f) {  // no connection: its icon where the cron clock goes, instead of a bubble
             if (f->offline_icon) f->offline_icon_last = f->offline_icon;
             if (f->offline_icon_last) draw_bubble_icon(s, f->offline_icon_last, CRON_X, CRON_Y, BUBBLE_R, f->t, smooth01(f->offline_k));
         }
