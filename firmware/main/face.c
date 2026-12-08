@@ -198,8 +198,8 @@ static void face_tap(face_t *f, float x, float y) {
             return;
         }
     }
-    float ey = f->cur.v[P_EY];
-    float sep = f->cur.v[P_SEP] * 0.5f;
+    float ey = f->mascot_skin ? 185.f : f->cur.v[P_EY];
+    float sep = f->mascot_skin ? 103.f : f->cur.v[P_SEP] * 0.5f;
     int hit = -1;
     for (int i = 0; i < 2; i++) {
         float ex = CX + (i ? sep : -sep);
