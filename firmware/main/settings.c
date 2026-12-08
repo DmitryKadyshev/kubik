@@ -57,6 +57,7 @@ static void set_defaults(settings_t *s) {
     s->volume = 100;
     s->ui_volume = 100;
     s->brightness = 200;
+    s->mascot_skin = true;
     s->display_mode = DISPLAY_ACTIVITY;
     s->display_timeout = 180;
     s->idle_brightness = 30;
@@ -162,6 +163,7 @@ void settings_load(void) {
         s->volume = load_volume(h, "volume", 100);
         s->ui_volume = load_volume(h, "ui_volume", s->volume);
         s->brightness = get_int(h, "bright", 200);
+        s->mascot_skin = get_int(h, "mascot_skin", 1) == 1;
         s->usb_preferred = get_int(h, "usb_preferred", 0) == 1;
         int mode = get_int(h, "display_mode", DISPLAY_ACTIVITY);
         s->display_mode = mode >= 0 && mode < DISPLAY_MODE_COUNT ? mode : DISPLAY_ACTIVITY;
@@ -193,6 +195,7 @@ static esp_err_t save_preferences(nvs_handle_t h, const settings_t *s) {
     if (err == ESP_OK) err = nvs_set_i32(h, "volume", s->volume);
     if (err == ESP_OK) err = nvs_set_i32(h, "ui_volume", s->ui_volume);
     if (err == ESP_OK) err = nvs_set_i32(h, "bright", s->brightness);
+    if (err == ESP_OK) err = nvs_set_i32(h, "mascot_skin", s->mascot_skin);
     if (err == ESP_OK) err = nvs_set_i32(h, "usb_preferred", s->usb_preferred);
     if (err == ESP_OK) err = nvs_set_i32(h, "display_mode", s->display_mode);
     if (err == ESP_OK) err = nvs_set_i32(h, "display_time", s->display_timeout);
