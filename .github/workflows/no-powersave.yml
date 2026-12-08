@@ -16,6 +16,10 @@ jobs:
       - uses: ./.github/actions/prepare-ci
         with:
           lane: build
+      - name: Test native Mascot layout
+        env:
+          KUBIK_RENDER_TEST: mascot_layout
+        run: python3 tools/test-render.py
       - name: Build Tess and test flash package
         shell: bash
         run: |
