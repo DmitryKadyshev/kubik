@@ -178,6 +178,9 @@ void draw_card(face_t *f, scene_t *s) {
         // Keep the text at its full font size, independent of the face transform.
         float top=mascot_card_top(f), bottom=f->live_active?384.f:444.f;
         float slide=(1.f-smooth01(k))*8.f;
+        // While a new card enters, avoid painting over the still shrinking face.
+        float face_bottom=f->mascot_y+175.f*f->mascot_scale;
+        if(face_bottom>top+slide) a*=clampf(1.f-(face_bottom-top-slide)/32.f,0,1);
         uint32_t accent=0x8B76AE;
         if (f->bub_icon==BUB_ERROR) accent=COL_CORAL;
         else if (f->bub_icon==BUB_OK) accent=COL_MINT;
