@@ -18,7 +18,7 @@ static bool visible(const face_t *f) {
     return !f->dark && !f->menu.open && f->menu.k < .45f && f->mode != MODE_SETUP;
 }
 bool tess_games_eligible(const face_t *f) {
-    return f->tess_games.ready && f->tess_games.available && face_character(f) == CHARACTER_TESS &&
+    return !f->mascot_skin && f->tess_games.ready && f->tess_games.available && face_character(f) == CHARACTER_TESS &&
         visible(f) && f->mode == MODE_IDLE && !f->live_active && !f->card_n && !f->card_hold &&
         !f->tess_fallen && f->emotion != EMO_SLEEPY;
 }
