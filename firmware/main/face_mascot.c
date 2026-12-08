@@ -80,7 +80,18 @@ void face_mascot_draw(face_t *f, scene_t *s) {
         }
         sc_capsule(s,183,310,297,310,13,muted,1);
         // Slow status pulse, without blinking the entire face.
-        draw_wifi(s,240,76,0xFF946E,.65f+.35f*sinf(f->t*2),0);
+        if (f->offline_icon == BUB_NO_SERVER)
+            { // Icon overlays ignore scene transforms, so use native shapes.
+            sc_rbox(s,220,76,12,10,3,0,0xE8A1B8,1);
+            sc_rbox(s,260,76,12,10,3,0,0xE8A1B8,1);
+            sc_capsule(s,232,69,238,69,5,0xE8A1B8,1);
+            sc_capsule(s,232,83,238,83,5,0xE8A1B8,1);
+            sc_capsule(s,239,58,250,94,5,0xE8A1B8,1);
+        }
+        else {
+            draw_wifi(s,240,76,0xE8A1B8,.8f+.2f*sinf(f->t*2),0);
+            sc_capsule(s,211,45,269,103,7,0xE8A1B8,1);
+        }
         return;
     }
     if (!sleep && !listening && !speaking && !thinking &&
