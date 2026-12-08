@@ -14,6 +14,7 @@ def face_sources(extra=(), omit=()):
     return [source for source in FACE + RENDER if source not in omit] + list(extra)
 
 TESTS = {
+    'mascot_layout': face_sources(extra=['face_mascot', 'face_mascot_layout']),
     'render_sqrt': [source for source in RENDER if source != 'render_raster'],
     'face_math': [],
     'tess_scene_capacity': face_sources(),
