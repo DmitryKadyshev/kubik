@@ -128,7 +128,7 @@ void face_set_mode(face_t *f, face_mode_t m) {
     f->micro_left = 0;
     if (face_character(f) == CHARACTER_TESS) {
         tess_set_mode(f, old, m);
-        return;
+        if (!f->mascot_skin) return;
     }
     if (m == MODE_LISTENING) {
         f->hop_v -= 90;  // perk up
@@ -148,7 +148,7 @@ void face_set_emotion(face_t *f, emotion_t e, float seconds) {
     f->emotion_left = seconds > 0 ? seconds : -1;
     if (face_character(f) == CHARACTER_TESS) {
         tess_emotion(f, e, seconds);
-        return;
+        if (!f->mascot_skin) return;
     }
     static const uint8_t gesture[EMO_COUNT] = {
         [EMO_HAPPY] = BA_JOY + 1, [EMO_JOY] = BA_JOY + 1, [EMO_PROUD] = BA_JOY + 1,
@@ -277,7 +277,7 @@ void face_event(face_t *f, face_event_t ev, float x, float y) {
     f->idle_t = 0;
     if (face_character(f) == CHARACTER_TESS) {
         tess_event(f, ev, x, y);
-        return;
+        if (!f->mascot_skin || tess_games_active(f)) return;
     }
     if (ev == FEV_TAP) { face_tap(f, x, y); return; }
     if (ev == FEV_PICKUP) { face_pickup(f, x); return; }
@@ -304,6 +304,10 @@ void face_draw(face_t *f, scene_t *s) {
         return;
     }
     if (face_character(f) == CHARACTER_TESS) {
+#ifdef ESP_PLATFORM
+        if (f->mascot_skin && !tess_games_active(f)) face_mascot_draw(f, s);
+        else
+#endif
         tess_draw(f, s);
         draw_cron(f, s);
         if (f->offline_k > .01f) {  // no connection: its icon where the cron clock goes, instead of a bubble
