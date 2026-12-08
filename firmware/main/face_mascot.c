@@ -31,6 +31,36 @@ static void mascot_eye(scene_t *s, float x, float y, float open, float happy,
     pr_clip(s, sc_circle(s, px+18*size, py+23*size, 5*size, WHITE, .8f), eye);
 }
 
+// A bounded spiral (12 segments per eye); no textures or heap allocation.
+static void dizzy_eye(scene_t *s, float x, float y, float phase) {
+    sc_circle(s,x,y,66,WHITE,1);
+    float px=x, py=y;
+    for (int i=1;i<=12;i++) {
+        float a=phase+i*.94f, r=3.f+i*3.8f;
+        float nx=x+cosf(a)*r, ny=y+sinf(a)*r;
+        sc_capsule(s,px,py,nx,ny,8,IRIS,1);
+        px=nx; py=ny;
+    }
+}
+
+static void mascot_dizzy(face_t *f, scene_t *s) {
+    float k=clampf(f->dizzy_t/3.f,0,1);
+    float phase=f->t*7;
+    float dx=12*k*sinf(phase), dy=7*k*cosf(phase);
+    dizzy_eye(s,137+dx,185+dy,phase);
+    dizzy_eye(s,343+dx,185-dy,-phase);
+    sc_arc(s,137+dx,107+dy,38,.78f,12,PI-.25f,PINK,1);
+    sc_arc(s,343+dx,107-dy,38,.78f,12,PI+.25f,PINK,1);
+    for(int i=0;i<4;i++){
+        float x=192+i*24+dx*.5f;
+        sc_capsule(s,x,310+((i&1)?8:-8),x+24,310+((i&1)?-8:8),9,PINK,1);
+    }
+    for(int i=0;i<3;i++){
+        float a=phase*.6f+i*2.0944f;
+        sc_circle(s,240+112*cosf(a),45+14*sinf(a),5,GOLD,.85f);
+    }
+}
+
 void face_mascot_draw(face_t *f, scene_t *s) {
     const float *v=f->cur.v;
     const bool sleep=f->mode==MODE_SLEEP || f->emotion==EMO_SLEEPY;
@@ -51,6 +81,12 @@ void face_mascot_draw(face_t *f, scene_t *s) {
         sc_capsule(s,183,310,297,310,13,muted,1);
         // Slow status pulse, without blinking the entire face.
         draw_wifi(s,240,76,0xFF946E,.65f+.35f*sinf(f->t*2),0);
+        return;
+    }
+    if (!sleep && !listening && !speaking && !thinking &&
+        (f->dizzy_t > 0 || f->emotion == EMO_DIZZY)) {
+        s->bg=rgb565(BG);
+        mascot_dizzy(f,s);
         return;
     }
     const bool love=f->emotion==EMO_LOVE && !sleep;
