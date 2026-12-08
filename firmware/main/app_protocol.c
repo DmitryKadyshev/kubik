@@ -209,7 +209,13 @@ static void config_set_values(cJSON *j, char *reply, size_t cap) {
     if (skin) {
         face_lock();
         g_settings.mascot_skin = cJSON_IsTrue(skin);
-        g_face.mascot_skin = g_settings.mascot_skin;
+        if (g_face.mascot_skin != g_settings.mascot_skin) {
+            tess_games_set_available(&g_face, false);
+            g_face.tess_games.finger_owned = false;
+            g_face.dizzy_t = 0;
+            tess_reset(&g_face);
+            g_face.mascot_skin = g_settings.mascot_skin;
+        }
         face_unlock();
     }
     if (preferred) {
