@@ -2,8 +2,8 @@
 #include "face_internal.h"
 
 static bool header_active(const face_t *f) {
-    return f->bub_icon || f->live_active || f->cron_k>.01f ||
-           f->offline_k>.01f || f->charging || f->battery_low;
+    return (f->bub_icon && f->bub_icon != BUB_NO_WIFI && f->bub_icon != BUB_NO_SERVER) || f->live_active || f->cron_k>.01f ||
+           f->charging || f->battery_low;
 }
 
 void mascot_layout_update(face_t *f, float dt) {
@@ -37,7 +37,7 @@ void mascot_layout_draw(face_t *f, scene_t *s) {
 }
 
 void mascot_status_draw(face_t *f, scene_t *s) {
-    if(!f->bub_icon) return;
+    if(!f->bub_icon || f->bub_icon==BUB_NO_WIFI || f->bub_icon==BUB_NO_SERVER) return;
     float a=clampf(f->bub_t/.2f,0,1);
     if(f->bub_left>0) a*=clampf(f->bub_left/.35f,0,1);
     if(a<.01f) return;
@@ -53,10 +53,10 @@ void mascot_status_draw(face_t *f, scene_t *s) {
     hw=fminf(hw,155.f);
     float x=240-hw+24;
     uint32_t bg=0x352841;
-    if(f->bub_icon==BUB_OK) bg=0x214238;
-    else if(f->bub_icon==BUB_ERROR) bg=0x522B38;
-    else if(f->bub_icon==BUB_NOT_HEARD || f->bub_icon==BUB_BUSY) bg=0x493A29;
+    if(f->bub_icon==BUB_OK) bg=0x293832;
+    else if(f->bub_icon==BUB_ERROR) bg=0x422B3B;
+    else if(f->bub_icon==BUB_NOT_HEARD || f->bub_icon==BUB_BUSY) bg=0x40313C;
     sc_rbox(s,240,44,hw,24,24,0,bg,a);
-    draw_bubble_icon(s,f->bub_icon,x,44,18,f->bub_t,a);
+    draw_mascot_bubble_icon(s,f->bub_icon,x,44,18,f->bub_t,a);
     if(tw>0) sc_label(s,TXT_BUBBLE,line,x+24,44,-1,0xF3EDF9,a);
 }
