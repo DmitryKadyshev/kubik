@@ -306,7 +306,7 @@ void face_draw(face_t *f, scene_t *s) {
     }
     if (face_character(f) == CHARACTER_TESS) {
 #ifdef ESP_PLATFORM
-        if (f->mascot_skin) face_mascot_draw(f, s);
+        if (f->mascot_skin) mascot_layout_draw(f, s);
         else
 #endif
         tess_draw(f, s);
@@ -321,7 +321,10 @@ void face_draw(face_t *f, scene_t *s) {
         draw_event_overlay(f, s);
         draw_menu_fade(f, s);
         if (!f->offline_icon || f->bub_icon != f->offline_icon ||
-            strcmp(f->bub_text, str(STR_WAITING_FOR_TIME)) == 0) draw_bubble(f, s);
+            strcmp(f->bub_text, str(STR_WAITING_FOR_TIME)) == 0) {
+            if (f->mascot_skin) mascot_status_draw(f, s);
+            else draw_bubble(f, s);
+        }
         return;
     }
     face_plush_draw(f, s, face_color(f));
