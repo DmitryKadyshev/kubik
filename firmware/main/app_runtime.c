@@ -377,7 +377,7 @@ static bool waiting_for_reply(void) {
 }
 
 bool app_games_available(void) {
-    return KUBIK_CHARACTER == CHARACTER_TESS && (s_online || s_offline_play) && power_is_active(s_power) && !s_setup && !s_pair_code[0] && !s_menu &&
+    return KUBIK_CHARACTER == CHARACTER_TESS && !g_face.mascot_skin && (s_online || s_offline_play) && power_is_active(s_power) && !s_setup && !s_pair_code[0] && !s_menu &&
         !app_lab_active() && app_games_flush_safe();
 }
 
