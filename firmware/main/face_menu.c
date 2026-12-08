@@ -139,16 +139,17 @@ static void icon_bolt(scene_t *s, float x, float y, float h, uint32_t c, float a
 void draw_battery(face_t *f, scene_t *s, bool menu) {
     if (!menu && f->charging) {
         // Leave the central status bubble and the cron indicator their own space.
-        icon_bolt(s, 36, 36, 10, COL_MINT, 1);
+        icon_bolt(s, 36, 36, 10, f->mascot_skin ? 0xB9A1D4 : COL_MINT, 1);
         return;
     }
     if (!menu && !f->battery_low) return;
     char text[64];
     if (!f->battery_present) snprintf(text, sizeof text, "—");
     else snprintf(text, sizeof text, "%d%%", f->battery_pct);
-    float y = !menu && (f->cron_k > .01f || f->offline_k > .01f) ? CRON_Y + 66.f : 36.f;
+    float y = !menu && (f->cron_k > .01f || (!f->mascot_skin && f->offline_k > .01f)) ? CRON_Y + 66.f : 36.f;
     bool external_power = menu && f->usb_power;
     uint32_t color = external_power ? COL_MINT : f->battery_low ? COL_CORAL : COL_PLUSH;
+    if (!menu && f->mascot_skin) color = f->battery_low ? 0xFFA0B6 : 0xB9A1D4;
     sc_label(s, TXT_ACTION, text, 432, y, 1, color, 1);
     if (external_power) icon_bolt(s, 432 - label_width(TXT_ACTION, text) - 12, y + 1, 10, color, 1);
 }
@@ -313,7 +314,7 @@ void draw_cron(face_t *f, scene_t *s) {
     float a = smooth01(f->cron_k);
     if (a < 0.01f) return;
     bool running = f->cron_running > 0;
-    uint32_t c = running ? COL_GOLD : COL_BLUE;
+    uint32_t c = f->mascot_skin ? (running ? 0xD8B1CA : 0xB9A1D4) : (running ? COL_GOLD : COL_BLUE);
     float x = CRON_X, y = CRON_Y; // shared top/right anchor
     if (running) {
         prim_t *h = sc_circle(s, x, y, 30, c, a * (0.16f + 0.10f * sinf(f->t * 3.f)));
