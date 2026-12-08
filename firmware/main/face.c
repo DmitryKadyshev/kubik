@@ -37,7 +37,7 @@ static void draw_live_recording(const face_t *f, scene_t *s) {
 static void draw_live_status(const face_t *f, scene_t *s) {
     if (!f->live_active) return;
     const uint32_t gold = 0xFFC868, ink = 0xF2EADC;
-    sc_label(s, TXT_ACTION, "GPT Live", 240, 36, 0, gold, 1);
+    if (!f->mascot_skin || !f->bub_icon) sc_label(s, TXT_ACTION, "GPT Live", 240, 36, 0, gold, 1);
     if (f->live_ready && f->live_mic) draw_live_recording(f, s);
     else {
         const char *status = !f->live_ready ? "Connecting" : "Microphone unavailable";
@@ -305,7 +305,7 @@ void face_draw(face_t *f, scene_t *s) {
         return;
     }
     if (face_character(f) == CHARACTER_TESS) {
-#ifdef ESP_PLATFORM
+#if defined(ESP_PLATFORM) || defined(KUBIK_MASCOT_TEST)
         if (f->mascot_skin) mascot_layout_draw(f, s);
         else
 #endif
@@ -322,8 +322,11 @@ void face_draw(face_t *f, scene_t *s) {
         draw_menu_fade(f, s);
         if (!f->offline_icon || f->bub_icon != f->offline_icon ||
             strcmp(f->bub_text, str(STR_WAITING_FOR_TIME)) == 0) {
+#if defined(ESP_PLATFORM) || defined(KUBIK_MASCOT_TEST)
             if (f->mascot_skin) mascot_status_draw(f, s);
-            else draw_bubble(f, s);
+            else
+#endif
+            draw_bubble(f, s);
         }
         return;
     }
