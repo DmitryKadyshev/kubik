@@ -126,9 +126,9 @@ void face_set_mode(face_t *f, face_mode_t m) {
     f->mode_t = 0;
     f->idle_t = 0;
     f->micro_left = 0;
-    if (face_character(f) == CHARACTER_TESS) {
+    if (face_character(f) == CHARACTER_TESS && !f->mascot_skin) {
         tess_set_mode(f, old, m);
-        if (!f->mascot_skin) return;
+        return;
     }
     if (m == MODE_LISTENING) {
         f->hop_v -= 90;  // perk up
@@ -143,12 +143,12 @@ void face_set_mode(face_t *f, face_mode_t m) {
 }
 
 void face_set_emotion(face_t *f, emotion_t e, float seconds) {
-    if (face_character(f) == CHARACTER_TESS && (f->mode == MODE_OFFLINE || f->tess_fallen)) return;
+    if (face_character(f) == CHARACTER_TESS && !f->mascot_skin && (f->mode == MODE_OFFLINE || f->tess_fallen)) return;
     f->emotion = e;
     f->emotion_left = seconds > 0 ? seconds : -1;
-    if (face_character(f) == CHARACTER_TESS) {
+    if (face_character(f) == CHARACTER_TESS && !f->mascot_skin) {
         tess_emotion(f, e, seconds);
-        if (!f->mascot_skin) return;
+        return;
     }
     static const uint8_t gesture[EMO_COUNT] = {
         [EMO_HAPPY] = BA_JOY + 1, [EMO_JOY] = BA_JOY + 1, [EMO_PROUD] = BA_JOY + 1,
@@ -241,6 +241,7 @@ static void face_event_action(face_t *f, face_event_t ev, float x) {
         f->next_blink = 0;
         break;
     case FEV_SHAKE:
+        if (f->mascot_skin) { f->dizzy_t = 3.f; f->hop_v -= 95; break; }
         face_set_emotion(f, EMO_DIZZY, 2.4f);
         break;
     case FEV_NOTIFY:
@@ -275,9 +276,9 @@ static void face_event_action(face_t *f, face_event_t ev, float x) {
 
 void face_event(face_t *f, face_event_t ev, float x, float y) {
     f->idle_t = 0;
-    if (face_character(f) == CHARACTER_TESS) {
+    if (face_character(f) == CHARACTER_TESS && !f->mascot_skin) {
         tess_event(f, ev, x, y);
-        if (!f->mascot_skin || tess_games_active(f)) return;
+        return;
     }
     if (ev == FEV_TAP) { face_tap(f, x, y); return; }
     if (ev == FEV_PICKUP) { face_pickup(f, x); return; }
@@ -305,7 +306,7 @@ void face_draw(face_t *f, scene_t *s) {
     }
     if (face_character(f) == CHARACTER_TESS) {
 #ifdef ESP_PLATFORM
-        if (f->mascot_skin && !tess_games_active(f)) face_mascot_draw(f, s);
+        if (f->mascot_skin) face_mascot_draw(f, s);
         else
 #endif
         tess_draw(f, s);
