@@ -303,7 +303,7 @@ void face_update(face_t *f, float dt) {
     else if (face_character(f) != CHARACTER_TESS || (f->mode != MODE_OFFLINE && !f->tess_fallen)) face_rub_update(f, dt);
     if (face_character(f) == CHARACTER_TESS) {
         tess_update(f, dt);
-        return;
+        if (!f->mascot_skin || tess_games_active(f)) return;
     }
     loose_update(f, dt);
 
