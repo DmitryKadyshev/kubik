@@ -140,7 +140,13 @@ void face_mascot_draw(face_t *f, scene_t *s) {
     }else if(thinking){
         for(int i=0;i<3;i++)sc_circle(s,216+i*24,43,5,0xAE9CFF,.45f+.55f*(.5f+.5f*sinf(f->t*5-i)));
     }else if(sleep){
-        sc_label(s,TXT_ACTION,"Z z",390,52,0,0xAE9CFF,.7f);
+        // Use shape primitives so the sleep glyph follows the face transform.
+        for(int i=0;i<2;i++) {
+            float x=365+i*33, z=15+i*4, y0=55-i*12;
+            sc_capsule(s,x-z,y0-z,x+z,y0-z,5,0xAE9CFF,.7f);
+            sc_capsule(s,x+z,y0-z,x-z,y0+z,5,0xAE9CFF,.7f);
+            sc_capsule(s,x-z,y0+z,x+z,y0+z,5,0xAE9CFF,.7f);
+        }
     }else if(happy>.6f || f->emotion==EMO_SURPRISED){
         for(int i=0;i<3;i++)sc_capsule(s,390+i*12,56+i*8,397+i*14,40+i*6,7,GOLD,1);
     }
