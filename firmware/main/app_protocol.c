@@ -214,6 +214,9 @@ static void config_set_values(cJSON *j, char *reply, size_t cap) {
             tess_games_set_available(&g_face, false);
             g_face.tess_games.finger_owned = false;
             g_face.dizzy_t = 0;
+            g_face.mascot_scale = 0;
+            g_face.card_page = 0;
+            g_face.card_page_t = 0;
             tess_reset(&g_face);
             g_face.mascot_skin = g_settings.mascot_skin;
             if (!g_face.mascot_skin) tess_set_mode(&g_face, MODE_BOOT, g_face.mode);
