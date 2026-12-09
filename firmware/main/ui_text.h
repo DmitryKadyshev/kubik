@@ -1,4 +1,4 @@
-// Words Kubik shows on screen. English only for now: a language is one more
+// Words Kubik shows on screen: English and Russian. A language is one more
 // table here (the font covers Latin and Cyrillic). Icons carry the meaning;
 // the words are there only where an icon alone would be ambiguous.
 #pragma once
@@ -38,4 +38,8 @@ typedef enum {
     STR_COUNT
 } str_id_t;
 
+typedef enum { UI_LANG_EN = 0, UI_LANG_RU = 1 } ui_language_t;
+void ui_set_language(ui_language_t language);
+ui_language_t ui_language(void);
+const char *ui_local(const char *en, const char *ru);
 const char *str(str_id_t id);
