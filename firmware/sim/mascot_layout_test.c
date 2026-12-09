@@ -83,6 +83,9 @@ int main(void) {
         mascot_layout_draw(&f,&s);
         assert(s.n>5 && s.n<64);
     }
+    assert(ml_pose(ML_SLEEPY).eyes<.5f && ml_pose(ML_SLEEPY).smile==0);
+    assert(ml_pose(ML_GRUMPY).curve<0 && ml_pose(ML_FRIENDLY).curve>0);
+    assert(ml_pose(ML_ROBOT).curve==0 && ml_pose(ML_ENERGETIC).eyes>1);
     mascot_life_t life;
     ml_init(&life,123);
     for(int i=0;i<20;i++) ml_event(&life,ML_TAP);
