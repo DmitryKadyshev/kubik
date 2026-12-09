@@ -407,9 +407,13 @@ void menu_tap(int x, int y) {
         app_post(EV_BOOT_LONG,1,0);
         return;
     case MENU_DISPLAY_LANGUAGE:
-        g_settings.ui_lang = g_settings.ui_lang ? UI_LANG_EN : UI_LANG_RU;
+        g_settings.ui_lang = part ? UI_LANG_RU : UI_LANG_EN;
         ui_set_language((ui_language_t)g_settings.ui_lang);
-        settings_save(); break;
+        settings_save();
+        ESP_LOGI(TAG,"UI language selected: %s",g_settings.ui_lang?"ru":"en");
+        menu_sync();
+        disp_wake();
+        return;
     case MENU_DISPLAY_MODE:
         g_settings.display_mode = (g_settings.display_mode + 1) % DISPLAY_MODE_COUNT;
         settings_save(); break;
