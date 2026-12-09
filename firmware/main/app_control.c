@@ -43,6 +43,7 @@ void ptt_down(void) {
     ESP_LOGI(TAG, "key down");
     s_last_touch_or_key = now_ms();
     wake(false);
+    if (g_settings.toy_mode) { face_emo(EMO_HAPPY,1.5f); audio_sfx(SFX_TAP); s_ignore_up=true; return; }
     if (muse_pair_key()) { s_ignore_up = true; return; }
     if (app_voice_live_active()) { s_ignore_up = true; app_voice_live_stop(true); return; }
     if (s_setup || s_pair_code[0]) {  // no talking during setup: the screen says what to do
