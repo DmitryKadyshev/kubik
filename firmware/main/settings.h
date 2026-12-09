@@ -45,6 +45,7 @@ typedef struct {
     int volume;      // speech, 0..100; host volume contract
     int ui_volume;   // interface / character sounds, 0..100
     int brightness;  // 10..255
+    int personality;
     int ui_lang; // 0 English, 1 Russian
     bool toy_mode; // standalone local interaction; no agent transport
     bool mascot_skin;
