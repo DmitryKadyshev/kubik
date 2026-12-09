@@ -132,6 +132,8 @@ static void update_short_timers(face_t *f, float dt) {
         if (f->bub_left > 0 && (f->bub_left -= dt) <= 0) f->bub_icon = BUB_NONE;
     }
     decay_positive(&f->dizzy_t, dt);
+    decay_positive(&f->power_reaction_t, dt);
+    if (f->mode == MODE_SPEAKING || f->mode == MODE_LISTENING || f->mode == MODE_THINKING) f->power_reaction_t=0;
     decay_positive(&f->volume_show, dt);
     card_update(f, dt);
     f->menu.k = clampf(f->menu.k + (f->menu.open ? dt : -dt) / 0.5f, 0, 1);
