@@ -301,6 +301,8 @@ typedef struct {
     float volume_show, volume_level;
     float notify_t;
     float dizzy_t;
+    int power_reaction;
+    float power_reaction_t;
     float pickup_t;  // big pick-up welcome in progress (s), <0 = none
     float boot_t;
     particle_t parts[FACE_MAX_PARTICLES];
