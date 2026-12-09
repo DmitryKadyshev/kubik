@@ -38,6 +38,7 @@ void menu_sync(void) {
     m->ui_volume = g_settings.ui_volume;
     m->brightness = bright_pct();
     m->toy_mode = g_settings.toy_mode;
+    m->personality = g_settings.personality;
     m->display_mode = g_settings.display_mode;
     m->display_timeout = g_settings.display_timeout;
     m->idle_brightness = g_settings.idle_brightness;
@@ -401,6 +402,10 @@ void menu_tap(int x, int y) {
         break;
     case MENU_DISPLAY_BACK:
         menu_back(); return;
+    case MENU_DISPLAY_PERSONALITY:
+        g_settings.personality=(g_settings.personality+1)%ML_COUNT;
+        face_lock(); g_face.life.personality=g_settings.personality; g_face.life.remaining=0; face_unlock();
+        settings_save(); menu_sync(); disp_wake(); return;
     case MENU_DISPLAY_TOY:
         g_settings.toy_mode = !g_settings.toy_mode;
         settings_save();
