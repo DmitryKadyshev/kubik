@@ -1,6 +1,7 @@
 #include "../main/face_internal.h"
 #include <assert.h>
 #include "../main/ui_text.h"
+#include "../main/power_reaction.h"
 
 int main(void) {
     static face_t f;
@@ -54,6 +55,33 @@ int main(void) {
             else assert(s.p[0].bx0==left && s.p[0].bx1==right);
             if(id==STR_WORKING) assert(!strcmp(str(STR_WORKING),lang?"Работаю":"Working"));
         }
+    }
+    f.menu.open=true; f.menu.display=true; f.menu.k=1.f;
+    for(int i=0;i<4;i++) {
+        int part=-1;
+        assert(face_menu_hit(&f,i%2?142:338,287,&part)==MENU_DISPLAY_LANGUAGE);
+        assert(part==(i%2?0:1));
+        ui_set_language((ui_language_t)part);
+        assert(!strcmp(str(STR_WORKING),part?"Работаю":"Working"));
+    }
+    power_reaction_state_t p={0};
+    assert(!power_reaction_step(&p,0,true,false,true,80,false));
+    assert(!power_reaction_step(&p,500,true,false,true,80,false));
+    assert(!power_reaction_step(&p,1000,true,true,true,80,true));
+    assert(power_reaction_step(&p,1500,true,true,true,80,true)==POWER_REACT_PLUG);
+    assert(!power_reaction_step(&p,2000,false,false,true,80,false));
+    assert(!power_reaction_step(&p,2500,true,true,true,100,false));
+    assert(!power_reaction_step(&p,3000,true,true,true,100,false));
+    assert(power_reaction_step(&p,3500,true,true,true,100,false)==POWER_REACT_FULL);
+    assert(!power_reaction_step(&p,4000,true,true,true,100,false));
+    assert(!power_reaction_step(&p,4500,true,false,true,100,false));
+    assert(power_reaction_step(&p,5000,true,false,true,100,false)==POWER_REACT_UNPLUG);
+    f.menu.open=false; f.menu.k=0; f.mode=MODE_IDLE; f.emotion=EMO_NEUTRAL;
+    for(int event=POWER_REACT_PLUG;event<=POWER_REACT_FULL;event++){
+        f.power_reaction=event; f.power_reaction_t=1.f;
+        scene_begin(&s,0);
+        mascot_layout_draw(&f,&s);
+        assert(s.n>5 && s.n<64);
     }
     ui_set_language(UI_LANG_EN);
     puts("Mascot layout: 12 card layouts, pagination and EN/RU strings OK");
