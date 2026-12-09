@@ -221,7 +221,7 @@ static void config_set_values(cJSON *j, char *reply, size_t cap) {
     }
     if (personality) {
         g_settings.personality=personality->valueint;
-        face_lock(); g_face.life.personality=g_settings.personality; g_face.life.remaining=0; face_unlock();
+        face_lock(); ml_select(&g_face.life,g_settings.personality); if(g_face.mode==MODE_IDLE) face_set_emotion(&g_face,EMO_NEUTRAL,-1); face_unlock();
         menu_sync(); disp_wake();
     }
     if (lang) {
