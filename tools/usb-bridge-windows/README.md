@@ -1,3 +1,6 @@
 # Kubik Bridge for Windows (experimental)
 
 Native Windows x64 tray application. Uses the existing bridge protocol and Electron's bundled runtime. No separate Node.js is required for packaged builds. Close the bridge before flashing or using another serial monitor. USB Preferred requires the fork firmware and is set through USB, persisted in NVS. On older firmware the checkbox is disabled. USB routing can be disabled for Wi-Fi diagnostics. Logs are local, rotated at 2 MiB; they may contain device/network metadata. No cloud telemetry is added. Builds are unsigned; check SHA256 before execution. Use the existing device pairing and pinned server identity. Development: npm install; node stage.cjs; npm start. Packaging: npm run dist. The Windows application and firmware require physical-device acceptance testing.
+
+## USB crash recovery (0.1.1)
+The native serial driver runs in an Electron utility process, separate from the tray/UI. Unexpected exits are logged and trigger bounded restart backoff. On Windows, use the tray's Open logs folder action; kubik.log records process IDs, exit codes and JS errors. Crash reports are local only. If the entire application still exits, collect Application Error / Windows Error Reporting events and local crash dumps. Stop the bridge before flashing. Verify reconnect, port contention, restart and manual stop on physical hardware.
