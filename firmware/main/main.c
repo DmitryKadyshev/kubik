@@ -415,6 +415,8 @@ void app_main(void) {
     }
     initialize_home_face();
     g_face.rng ^= (uint32_t)esp_timer_get_time();  // its idle moves differ from boot to boot (the simulator keeps the fixed seed)
+    ml_init(&g_face.life,g_face.rng);
+    g_face.life.personality=g_settings.personality;
     display_set_brightness(g_settings.brightness);
     ESP_ERROR_CHECK(xTaskCreate(display_task, "display", 7168, NULL, 8, &s_display_task) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
     audio_set_mascot_mute(KUBIK_CHARACTER == CHARACTER_TESS && g_settings.mascot_skin);
