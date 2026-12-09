@@ -26,6 +26,7 @@
 #include "version.h"
 #include "wifi.h"
 #include "tess.h"
+#include "ui_text.h"
 static const char *TAG = "app";
 static const char *const k_states[] = {"idle", "listening", "transcribing", "thinking", "speaking"};
 static int act_index(cJSON *j, const char *key) {
@@ -177,6 +178,11 @@ static bool config_save_connection(cJSON *j, bool *connection_change, char *repl
     return false;
 }
 static void config_set_values(cJSON *j, char *reply, size_t cap) {
+    cJSON *lang = cJSON_GetObjectItem(j, "language");
+    if (lang && (!cJSON_IsString(lang) || (strcmp(lang->valuestring,"en") && strcmp(lang->valuestring,"ru")))) {
+        snprintf(reply,cap,"{\"ok\":false,\"error\":\"language must be en or ru\"}");
+        return;
+    }
     cJSON *skin = cJSON_GetObjectItem(j, "mascot_skin");
     if (skin && (!cJSON_IsBool(skin) || KUBIK_CHARACTER != CHARACTER_TESS)) {
         snprintf(reply, cap, "{\"ok\":false,\"error\":\"mascot_skin requires Tess and boolean\"}");
@@ -206,6 +212,11 @@ static void config_set_values(cJSON *j, char *reply, size_t cap) {
     if (cJSON_IsNumber(brightness) && brightness->valueint >= 10 && brightness->valueint <= 255) {
         g_settings.brightness = brightness->valueint;
         if (!power_is_asleep(s_power)) disp_brightness_fade(power_brightness(s_power, brightness->valueint), 300);
+    }
+    if (lang) {
+        g_settings.ui_lang = !strcmp(lang->valuestring,"ru") ? UI_LANG_RU : UI_LANG_EN;
+        ui_set_language((ui_language_t)g_settings.ui_lang);
+        menu_sync();
     }
     if (skin) {
         face_lock();
@@ -465,6 +476,7 @@ static void config_info(char *reply, size_t cap) {
     status_json_bool(info, "charging", power.charging);
     status_json_bool(info, "usb_power", power.usb_power);
     status_json_bool(info, "power_known", power.power_known);
+    status_json_string(info, "language", g_settings.ui_lang ? "ru" : "en");
     status_json_bool(info, "mascot_skin", KUBIK_CHARACTER == CHARACTER_TESS && g_settings.mascot_skin);
     status_json_bool(info, "usb_preferred", g_settings.usb_preferred);
     status_json_bool(info, "wifi_connected", wifi_sta_connected());
