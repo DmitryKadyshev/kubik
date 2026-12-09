@@ -72,6 +72,15 @@ int main(void) {
     exact_levels();
     mixed_sources();
     audio_levels_set_interface(70);
+    audio_levels_set_mascot_mute(true);
+    audio_levels_set_speech(0);
+    assert(!audio_levels_interface_enabled() && audio_levels_interface(20000)==0);
+    audio_levels_set_speech(50);
+    assert(audio_levels_interface_enabled() && audio_levels_interface(20000)>0);
+    audio_levels_set_interface(0);
+    assert(!audio_levels_interface_enabled() && audio_levels_interface(20000)==0);
+    audio_levels_set_mascot_mute(false);
+    audio_levels_set_interface(70);
     int ui = audio_levels_interface(10000);
     assert(abs(ui - 1778) <= 1); // Interface has unity gain at 100%; mute remains exact.
     audio_levels_set_speech(70);
