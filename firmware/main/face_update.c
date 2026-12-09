@@ -296,7 +296,13 @@ void face_update(face_t *f, float dt) {
     update_mode_timers(f, dt);
     update_short_timers(f, dt);
 #if defined(ESP_PLATFORM) || defined(KUBIK_MASCOT_TEST)
-    if (f->mascot_skin) mascot_layout_update(f, dt);
+    if (f->mascot_skin) {
+        mascot_layout_update(f, dt);
+        if (!f->life.initialized) ml_init(&f->life,f->rng);
+        bool active=f->mode==MODE_IDLE && !f->dark && !f->menu.open && !f->live_active && !f->card_n && f->power_reaction_t<=0 && f->dizzy_t<=0;
+        float scale=fmaxf(.18f,f->mascot_scale);
+        ml_step(&f->life,dt,active,f->rub_in.down,240+(f->rub_in.x-240)/scale,191+(f->rub_in.y-f->mascot_y)/scale,f->tilt_x,f->tilt_y,f->battery_low);
+    }
 #endif
     update_corner_indicators(f, dt);
     if (!f->mascot_skin) tess_games_update(f, dt);
@@ -314,7 +320,7 @@ void face_update(face_t *f, float dt) {
 
     update_blink(f, dt);
     update_saccade(f, dt);
-    update_micro_action(f, dt);
+    if (!f->mascot_skin) update_micro_action(f, dt);
 
     compute_target(f);
     face_params_t *t = &f->target;
