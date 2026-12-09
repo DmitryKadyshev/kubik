@@ -93,7 +93,7 @@ int face_menu_hit(const face_t *f, int x, int y, int *part) {
             if (y >= 122 && y <= 184) return MENU_DISPLAY_TIMEOUT;
             if (y >= 189 && y <= 251) return MENU_DISPLAY_IDLE;
             if (y >= 256 && y <= 318) { *part=x<240?0:1; return MENU_DISPLAY_LANGUAGE; }
-            if (y >= 323 && y <= 385) return MENU_DISPLAY_TOY;
+            if (y >= 323 && y <= 385) return x<240?MENU_DISPLAY_TOY:MENU_DISPLAY_PERSONALITY;
             if (y >= 396 && y <= 460) return MENU_DISPLAY_BACK;
         }
         return -1;
@@ -277,6 +277,16 @@ static void draw_display_settings(scene_t *s, const face_menu_t *m) {
     sc_label(s,TXT_CHOICE,ui_local("Display","Экран"),240,30,0,COL_PLUSH,1);
     for(int i=0;i<5;i++){
         float y=86+67*i;
+        if(i==4) {
+            const char *names[]={ui_local("Friendly","Добрый"),ui_local("Curious","Любопытный"),ui_local("Grumpy","Ворчун"),ui_local("Sleepy","Сонный"),ui_local("Energetic","Активный"),ui_local("Robot","Робот")};
+            sc_rbox(s,138,y,98,31,18,0,COL_TILE,1);
+            sc_rbox(s,342,y,98,31,18,0,COL_TILE,1);
+            sc_label(s,TXT_ACTION,ui_local("Offline mode","Автономность"),138,y-14,0,COL_PLUSH,1);
+            sc_label(s,TXT_ACTION,values[i],138,y+12,0,COL_MINT,1);
+            sc_label(s,TXT_ACTION,ui_local("Personality","Характер"),342,y-14,0,COL_PLUSH,1);
+            sc_label(s,TXT_ACTION,names[m->personality>=0&&m->personality<ML_COUNT?m->personality:0],342,y+12,0,COL_MINT,1);
+            continue;
+        }
         sc_rbox(s,240,y,200,31,20,0,COL_TILE,1);
         sc_label(s,TXT_ACTION,labels[i],240,y-14,0,COL_PLUSH,1);
         if(i==3) {
