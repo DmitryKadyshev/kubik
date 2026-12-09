@@ -481,7 +481,14 @@ static const mic_task_config_t s_mic_task_config = {
     .deliver = task_deliver, .epoch = task_epoch, .duplex = task_duplex, .slots = MIC_SLOTS, .chunk_samples = MIC_CHUNK,
     .frame_samples = MIC_FRAME_SAMPLES, .voice_slot = MIC1_SLOT, .timeout_ms = 20,
 };
-void audio_set_volume(int pct) { audio_levels_set_speech(pct); }
+void audio_set_mascot_mute(bool enabled) {
+    audio_levels_set_mascot_mute(enabled);
+    if (!audio_levels_interface_enabled()) audio_sfx_quiet();
+}
+void audio_set_volume(int pct) {
+    audio_levels_set_speech(pct);
+    if (!audio_levels_interface_enabled()) audio_sfx_quiet();
+}
 void audio_set_ui_volume(int pct) {
     audio_levels_set_interface(pct); if (pct <= 0) audio_sfx_quiet();
 }
