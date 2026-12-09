@@ -89,10 +89,11 @@ int face_menu_hit(const face_t *f, int x, int y, int *part) {
     if (!f->menu.open || f->menu.k < 1.f) return -1;
     if (f->menu.display) {
         if (x >= 40 && x <= 440) {
-            if (y >= 58 && y <= 132) return MENU_DISPLAY_MODE;
-            if (y >= 142 && y <= 216) return MENU_DISPLAY_TIMEOUT;
-            if (y >= 226 && y <= 300) return MENU_DISPLAY_IDLE;
-            if (y >= 310 && y <= 384) return MENU_DISPLAY_LANGUAGE;
+            if (y >= 55 && y <= 117) return MENU_DISPLAY_MODE;
+            if (y >= 122 && y <= 184) return MENU_DISPLAY_TIMEOUT;
+            if (y >= 189 && y <= 251) return MENU_DISPLAY_IDLE;
+            if (y >= 256 && y <= 318) return MENU_DISPLAY_LANGUAGE;
+            if (y >= 323 && y <= 385) return MENU_DISPLAY_TOY;
             if (y >= 396 && y <= 460) return MENU_DISPLAY_BACK;
         }
         return -1;
@@ -271,14 +272,14 @@ static void draw_display_settings(scene_t *s, const face_menu_t *m) {
     snprintf(idle,sizeof idle,"%d%%",m->idle_brightness);
     const char *mode=modes[m->display_mode>=0&&m->display_mode<4?m->display_mode:1];
     const char *labels[]={ui_local("Mode","Режим"),ui_local("Screen timeout","Тайм-аут экрана"),
-        ui_local("Idle brightness","Яркость покоя"),ui_local("Language","Язык")};
-    const char *values[]={mode,timeout,idle,ui_local("English","Русский")};
+        ui_local("Idle brightness","Яркость покоя"),ui_local("Language","Язык"),ui_local("Offline mode","Автономный режим")};
+    const char *values[]={mode,timeout,idle,ui_local("English","Русский"),m->toy_mode?ui_local("Toy","Игрушка"):ui_local("Assistant","Помощник")};
     sc_label(s,TXT_CHOICE,ui_local("Display","Экран"),240,30,0,COL_PLUSH,1);
-    for(int i=0;i<4;i++){
-        float y=95+84*i;
-        sc_rbox(s,240,y,200,37,24,0,COL_TILE,1);
-        sc_label(s,TXT_ACTION,labels[i],240,y-16,0,COL_PLUSH,1);
-        sc_label(s,TXT_CHOICE,values[i],240,y+13,0,COL_MINT,1);
+    for(int i=0;i<5;i++){
+        float y=86+67*i;
+        sc_rbox(s,240,y,200,31,20,0,COL_TILE,1);
+        sc_label(s,TXT_ACTION,labels[i],240,y-14,0,COL_PLUSH,1);
+        sc_label(s,TXT_CHOICE,values[i],240,y+12,0,COL_MINT,1);
     }
     sc_rbox(s,240,428,140,32,24,0,COL_TILE,1);
     sc_label(s,TXT_CHOICE,ui_local("Back","Назад"),240,428,0,COL_PLUSH,1);
