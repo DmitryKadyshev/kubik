@@ -13,6 +13,7 @@
 #include "tess_games.h"
 #include "event_journal.h"
 #include "device_status.h"
+#include "mascot_life.h"
 
 typedef enum {
     EMO_NEUTRAL = 0,
@@ -123,12 +124,13 @@ typedef struct {
 } body_t;
 
 // Settings menu, drawn instead of the character (a long BOOT press opens it).
-typedef enum { MENU_VOLUME = 0, MENU_BRIGHT, MENU_ACTIONS, MENU_AGENT, MENU_GUIDE, MENU_STATUS, MENU_UI_VOLUME, MENU_EVENTS, MENU_DISPLAY, MENU_DISPLAY_MODE, MENU_DISPLAY_TIMEOUT, MENU_DISPLAY_IDLE, MENU_DISPLAY_BACK, MENU_DISPLAY_LANGUAGE, MENU_DISPLAY_TOY, MENU_ROWS } menu_row_t;
+typedef enum { MENU_VOLUME = 0, MENU_BRIGHT, MENU_ACTIONS, MENU_AGENT, MENU_GUIDE, MENU_STATUS, MENU_UI_VOLUME, MENU_EVENTS, MENU_DISPLAY, MENU_DISPLAY_MODE, MENU_DISPLAY_TIMEOUT, MENU_DISPLAY_IDLE, MENU_DISPLAY_BACK, MENU_DISPLAY_LANGUAGE, MENU_DISPLAY_TOY, MENU_DISPLAY_PERSONALITY, MENU_ROWS } menu_row_t;
 typedef enum { MT_POWER = 0, MT_RESET, MT_COUNT } menu_text_t;
 typedef struct {
     bool open;
     bool sound;                 // separate speech and interface controls
     bool toy_mode;
+    int personality;
     bool display;               // display preferences subpage
     int display_mode, display_timeout, idle_brightness;
     bool service;               // hidden factory-reset control revealed for this menu visit
@@ -216,6 +218,7 @@ typedef struct {
 typedef struct {
     character_t character;
     float mascot_scale, mascot_y; // eased layout, zero until first draw
+    mascot_life_t life;
     bool mascot_skin; // full-screen face, retaining Tess firmware identity
     float tess_phase, tess_energy;  // only advanced for Tess
     float tess_position[TESS_N][3], tess_velocity[TESS_N][3];
