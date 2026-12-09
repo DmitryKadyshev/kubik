@@ -179,14 +179,20 @@ void face_mascot_draw(face_t *f, scene_t *s) {
     bool living=f->mode==MODE_IDLE && !sleep && !f->card_n && life->initialized;
     float micro=living&&life->remaining>0?sinf(PI*clampf(1-life->remaining/life->duration,0,1)):0;
     float life_round=0, life_mouth=0, life_curve=0;
+    bool baseline=false;
+    float baseline_curve=0;
     if(living) {
         gx=life->gx; gy=life->gy;
         if(f->emotion==EMO_NEUTRAL) {
-            happy=clampf(happy+.3f*(life->mood-.5f)+.15f*life->affection-.4f*life->irritation,0,1);
-            life_curve=.6f*(life->mood-.5f)-.8f*life->irritation;
-            focus+=.23f*life->irritation;
-            open_l*=.83f+.17f*life->energy;
-            open_r*=.83f+.17f*life->energy;
+            mascot_pose_t pose=ml_pose(life->personality);
+            baseline=true;
+            baseline_curve=pose.curve;
+            happy=clampf(pose.smile+.18f*(life->mood-.5f)-.3f*life->irritation,0,.8f);
+            life_curve=.3f*(life->mood-.5f)-.4f*life->irritation;
+            focus+=pose.brow+.23f*life->irritation;
+            open_l=clampf(open_l*pose.eyes,0,1);
+            open_r=clampf(open_r*pose.eyes,0,1);
+            gy=clampf(gy+pose.gaze,-25,25);
             if(life->remaining>0) switch(life->action){
             case ML_WINK: open_l*=1-micro; break;
             case ML_YAWN: open_l*=1-.8f*micro;open_r*=1-.8f*micro;life_round=.9f*micro;break;
@@ -223,6 +229,7 @@ void face_mascot_draw(face_t *f, scene_t *s) {
     float talk=clampf(f->talk_open,0,1);
     float mouth=clampf(speaking?talk:v[P_MOPEN],0,1);
     float round=clampf(v[P_MO],0,1);
+    if(baseline) { mouth=0; round=0; }
     if(living) { mouth=fmaxf(mouth,life_mouth); round=fmaxf(round,life_round); }
     if(sleep) {mouth=0;round=.28f+.14f*sinf(f->t*2);}
     if(listening) round=.18f+.36f*f->listen_lvl;
@@ -235,8 +242,9 @@ void face_mascot_draw(face_t *f, scene_t *s) {
         prim_t *m=sc_rbox(s,240,my,hw,hh,fminf(hw,hh)*.8f,0,0xA94465,1);
         pr_clip(s,sc_rbox(s,240,my+hh*.6f,hw*.76f,hh*.55f,hh*.5f,0,PINK,1),m);
     }else{
-        float curve=clampf(v[P_MCURVE]+life_curve,-1,1);
-        sc_arc(s,240,my+(curve>=0?-24:24),35,.65f+fabsf(curve)*.4f,10,curve>=0?0:PI,PINK,1);
+        float curve=clampf((baseline?baseline_curve:v[P_MCURVE])+life_curve,-1,1);
+        if(baseline && fabsf(curve)<.18f) sc_capsule(s,211,my,269,my,10,PINK,1);
+        else sc_arc(s,240,my+(curve>=0?-24:24),35,.65f+fabsf(curve)*.4f,10,curve>=0?0:PI,PINK,1);
     }
     if(living && life->action==ML_PUFF && micro>0) {
         sc_circle(s,83,268+y,13*micro,PINK,.45f*micro);
