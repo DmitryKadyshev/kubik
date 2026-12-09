@@ -37,6 +37,7 @@ void menu_sync(void) {
     m->volume = g_settings.volume;
     m->ui_volume = g_settings.ui_volume;
     m->brightness = bright_pct();
+    m->toy_mode = g_settings.toy_mode;
     m->display_mode = g_settings.display_mode;
     m->display_timeout = g_settings.display_timeout;
     m->idle_brightness = g_settings.idle_brightness;
@@ -400,6 +401,11 @@ void menu_tap(int x, int y) {
         break;
     case MENU_DISPLAY_BACK:
         menu_back(); return;
+    case MENU_DISPLAY_TOY:
+        g_settings.toy_mode = !g_settings.toy_mode;
+        settings_save();
+        app_post(EV_BOOT_LONG,1,0);
+        return;
     case MENU_DISPLAY_LANGUAGE:
         g_settings.ui_lang = g_settings.ui_lang ? UI_LANG_EN : UI_LANG_RU;
         ui_set_language((ui_language_t)g_settings.ui_lang);
