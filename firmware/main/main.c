@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "ui_text.h"
 #include "assets.h"
 #include "audio.h"
 #include "board.h"
@@ -400,6 +401,7 @@ void app_main(void) {
     const esp_pm_config_t power = {.max_freq_mhz = 160, .min_freq_mhz = CONFIG_XTAL_FREQ, .light_sleep_enable = true};
     ESP_ERROR_CHECK(esp_pm_configure(&power));
     settings_load();
+    ui_set_language((ui_language_t)g_settings.ui_lang);
     muse_state_t muse = muse_store_state();
     // Pairing is the only Bluetooth lifetime; changing agents/pairing restarts.
     if (muse != MUSE_PAIRING) ESP_ERROR_CHECK(esp_bt_mem_release(ESP_BT_MODE_BLE));
