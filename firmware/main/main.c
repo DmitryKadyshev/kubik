@@ -407,7 +407,7 @@ void app_main(void) {
     if (muse != MUSE_PAIRING) ESP_ERROR_CHECK(esp_bt_mem_release(ESP_BT_MODE_BLE));
     board_init();
     bool setup_requested = settings_take_provisioning();  // one-shot flag from older firmware
-    if (muse != MUSE_PAIRING) wifi_start_sta();
+    if (!g_settings.toy_mode && muse != MUSE_PAIRING) wifi_start_sta();
     g_face_mtx = xSemaphoreCreateMutex();
     ESP_ERROR_CHECK(assets_init() ? ESP_OK : ESP_FAIL);
     if (KUBIK_CHARACTER == CHARACTER_PLUSH) {
@@ -422,7 +422,7 @@ void app_main(void) {
     audio_sfx(SFX_BOOT);
     app_start();
     // Out of the box Kubik opens its setup network (an empty server means "find it on this network").
-    if (setup_requested || !g_settings.wifi_ssid[0])
+    if (!g_settings.toy_mode && (setup_requested || !g_settings.wifi_ssid[0]))
         app_post(EV_SETUP_START, g_settings.wifi_ssid[0] ? SETUP_BY_USER : SETUP_FIRST, 0);
     ESP_LOGI(TAG, "Kubik %s up, heap %u", g_device_id, (unsigned)esp_get_free_heap_size());
 }
