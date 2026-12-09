@@ -1,5 +1,6 @@
 // Full-screen mascot skin. Native scene primitives only; no sprite/video buffers.
 #include "face_internal.h"
+#include "power_reaction.h"
 
 #define BG 0x170F20u
 #define WHITE 0xFFF4FAu
@@ -61,6 +62,51 @@ static void mascot_dizzy(face_t *f, scene_t *s) {
     }
 }
 
+static void power_spark(scene_t *s,float x,float y,float r,float a) {
+    sc_capsule(s,x-r,y,x+r,y,4,0xE7B8FF,a);
+    sc_capsule(s,x,y-r,x,y+r,4,0xE7B8FF,a);
+}
+static void mascot_power_draw(face_t *f,scene_t *s) {
+    int event=f->power_reaction;
+    float duration=event==POWER_REACT_PLUG?2.5f:event==POWER_REACT_FULL?3.f:1.5f;
+    float t=duration-f->power_reaction_t;
+    float a=clampf(f->power_reaction_t/.25f,0,1);
+    float y=event==POWER_REACT_PLUG?-14.f*fabsf(sinf(t*7.f))*expf(-t):0;
+    float dx=event==POWER_REACT_UNPLUG?9.f*sinf(t*28.f)*expf(-t*4.f):0;
+    s->bg=rgb565(BG);
+    for(int i=0;i<2;i++) {
+        float x=(i?343:137)+dx;
+        if(event==POWER_REACT_FULL) {
+            sc_arc(s,x,208,52,.95f,14,PI,WHITE,1);
+        } else if(event==POWER_REACT_PLUG) {
+            float pulse=.5f+.5f*sinf(t*8.f);
+            sc_rbox(s,x,185+y,72,86,62,0,0x7651A9,1);
+            sc_rbox(s,x,185+y,64,78,56,0,0xFFF4FA,1);
+            sc_capsule(s,x+10,140+y,x-20,185+y,19,0xA56FE0,1);
+            sc_capsule(s,x-20,185+y,x+18,185+y,19,0xA56FE0,1);
+            sc_capsule(s,x+18,185+y,x-10,230+y,19,0xFF91AD,1);
+            sc_ring(s,x,185+y,87,3,0xB89AF3,a*(.25f+.45f*pulse));
+        } else {
+            sc_rbox(s,x,185,69,84,60,0,WHITE,1);
+            sc_circle(s,x,185,18,IRIS,1);
+            sc_circle(s,x,185,10,INK,1);
+            sc_circle(s,x-4,180,4,WHITE,1);
+        }
+        sc_arc(s,x,105+y,36,.78f,12,PI,PINK,1);
+    }
+    if(event==POWER_REACT_UNPLUG) {
+        sc_circle(s,240+dx,310,25,0xA94465,1);
+        sc_circle(s,240+dx,318,12,PINK,1);
+    } else {
+        sc_arc(s,240,278+y,49,1.05f,14,0,PINK,1);
+        for(int i=0;i<5;i++) {
+            float phase=t*2.7f+i*1.2566f;
+            float x=240+156*cosf(phase), sy=185+130*sinf(phase);
+            power_spark(s,x,sy,7+4*sinf(t*5+i),a*(.55f+.45f*sinf(t*6+i)));
+        }
+    }
+}
+
 void face_mascot_draw(face_t *f, scene_t *s) {
     const float *v=f->cur.v;
     const bool sleep=f->mode==MODE_SLEEP || f->emotion==EMO_SLEEPY;
@@ -68,6 +114,9 @@ void face_mascot_draw(face_t *f, scene_t *s) {
     const bool listening=f->mode==MODE_LISTENING;
     const bool speaking=f->mode==MODE_SPEAKING;
     const bool offline=f->mode==MODE_OFFLINE;
+    if(f->power_reaction_t>0 && !sleep && !listening && !speaking && !thinking) {
+        mascot_power_draw(f,s); return;
+    }
     // Offline has priority over stale speech/emotion state. Use an unmistakable
     // X___X silhouette, not the normal sad expression.
     if (offline) {
