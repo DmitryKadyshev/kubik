@@ -235,6 +235,7 @@ static void config_set_values(cJSON *j, char *reply, size_t cap) {
             if (!g_face.mascot_skin) tess_set_mode(&g_face, MODE_BOOT, g_face.mode);
         }
         face_unlock();
+        audio_set_mascot_mute(g_settings.mascot_skin);
     }
     if (preferred) {
         g_settings.usb_preferred = cJSON_IsTrue(preferred);
