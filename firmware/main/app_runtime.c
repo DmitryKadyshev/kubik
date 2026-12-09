@@ -100,7 +100,7 @@ static void status_tick(void) {
     int shown = g_face.bub_icon;
     face_unlock();
     bool elsewhere = other_activity_status(shown, &icon, &text);
-    int key = icon * 64 + text + 1;
+    int key = icon * 64 + text + 1 + (int)ui_language()*4096;
     if (key == s_status_key && (icon == BUB_NONE || shown == icon)) {
         if (!shown && s_next_bubble.icon) {
             bubble((bubble_icon_t)s_next_bubble.icon, s_next_bubble.text, s_next_bubble.seconds);
