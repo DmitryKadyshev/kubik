@@ -175,6 +175,35 @@ void face_mascot_draw(face_t *f, scene_t *s) {
         open_l*=1-focus;
         open_r*=1-focus;
     }
+    const mascot_life_t *life=&f->life;
+    bool living=f->mode==MODE_IDLE && !sleep && !f->card_n && life->initialized;
+    float micro=living&&life->remaining>0?sinf(PI*clampf(1-life->remaining/life->duration,0,1)):0;
+    float life_round=0, life_mouth=0, life_curve=0;
+    if(living) {
+        gx=life->gx; gy=life->gy;
+        if(f->emotion==EMO_NEUTRAL) {
+            happy=clampf(happy+.3f*(life->mood-.5f)+.15f*life->affection-.4f*life->irritation,0,1);
+            life_curve=.6f*(life->mood-.5f)-.8f*life->irritation;
+            focus+=.23f*life->irritation;
+            open_l*=.83f+.17f*life->energy;
+            open_r*=.83f+.17f*life->energy;
+            if(life->remaining>0) switch(life->action){
+            case ML_WINK: open_l*=1-micro; break;
+            case ML_YAWN: open_l*=1-.8f*micro;open_r*=1-.8f*micro;life_round=.9f*micro;break;
+            case ML_SNEEZE: open_l*=1-micro;open_r*=1-micro;life_mouth=.75f*micro;y+=4*sinf(f->t*25)*micro;break;
+            case ML_HICCUP: life_round=.7f*micro; y-=6*micro;break;
+            case ML_PUFF: life_round=.45f*micro;break;
+            case ML_SMILE: happy=fmaxf(happy,.95f*micro);life_curve=micro;break;
+            default: break;
+            }
+        }
+        // Eyes converge towards a finger between the two eyes.
+        if(f->rub_in.down) {
+            float local_x=240+(f->rub_in.x-240)/fmaxf(.18f,f->mascot_scale);
+            if(fabsf(local_x-240)<45) gx*=.5f;
+        }
+    }
+    ey=185+y;my=310+y;
     s->bg=rgb565(BG);
     // Brows follow emotional tilt; pink strokes are deliberately broad for distance readability.
     for(int i=0;i<2;i++){
@@ -183,8 +212,9 @@ void face_mascot_draw(face_t *f, scene_t *s) {
         float by=79+y+(thinking && i==0?13:0);
         sc_arc(s,x,by+31,38,.78f,12,PI+tilt,PINK,sleep?.5f:1);
     }
-    mascot_eye(s,137,ey,open_l,happy,gx,gy,size,love);
-    mascot_eye(s,343,ey,open_r,happy,gx,gy,size,love);
+    float converge=living&&f->rub_in.down?12*clampf(1-fabsf(f->rub_in.x-240)/80,0,1):0;
+    mascot_eye(s,137,ey,open_l,happy,gx+converge,gy,size,love);
+    mascot_eye(s,343,ey,open_r,happy,gx-converge,gy,size,love);
     float blush=clampf(.35f+v[P_CHEEK]*.6f,0,1);
     for(int side=0;side<2;side++) for(int i=0;i<3;i++){
         float x=(side?372:70)+i*13;
@@ -193,6 +223,7 @@ void face_mascot_draw(face_t *f, scene_t *s) {
     float talk=clampf(f->talk_open,0,1);
     float mouth=clampf(speaking?talk:v[P_MOPEN],0,1);
     float round=clampf(v[P_MO],0,1);
+    if(living) { mouth=fmaxf(mouth,life_mouth); round=fmaxf(round,life_round); }
     if(sleep) {mouth=0;round=.28f+.14f*sinf(f->t*2);}
     if(listening) round=.18f+.36f*f->listen_lvl;
     if(round>.16f && (!speaking || talk<.12f)){
@@ -204,8 +235,12 @@ void face_mascot_draw(face_t *f, scene_t *s) {
         prim_t *m=sc_rbox(s,240,my,hw,hh,fminf(hw,hh)*.8f,0,0xA94465,1);
         pr_clip(s,sc_rbox(s,240,my+hh*.6f,hw*.76f,hh*.55f,hh*.5f,0,PINK,1),m);
     }else{
-        float curve=clampf(v[P_MCURVE],-1,1);
+        float curve=clampf(v[P_MCURVE]+life_curve,-1,1);
         sc_arc(s,240,my+(curve>=0?-24:24),35,.65f+fabsf(curve)*.4f,10,curve>=0?0:PI,PINK,1);
+    }
+    if(living && life->action==ML_PUFF && micro>0) {
+        sc_circle(s,83,268+y,13*micro,PINK,.45f*micro);
+        sc_circle(s,397,268+y,13*micro,PINK,.45f*micro);
     }
     if(listening){
         for(int i=0;i<3;i++){
