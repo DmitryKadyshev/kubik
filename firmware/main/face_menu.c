@@ -253,10 +253,12 @@ static void draw_navigation(scene_t *s, const face_menu_t *m, float k) {
         const tile_t *t = links[i].row == MENU_STATUS ? status_tile(m) : &k_tiles[links[i].row];
         float tk = menu_progress(k, 2 + i), a = clampf(tk * 1.6f, 0, 1);
         draw_tile(s, t, tk, m->pressed == links[i].row, m->pressed_t, COL_TILE);
-        float width = 32 + 12 + label_width(TXT_CHOICE, links[i].label);
+        const char *label = links[i].row == MENU_AGENT ? ui_local("Agent","Агент") :
+            links[i].row == MENU_GUIDE ? ui_local("Guide","Помощь") : ui_local("Status","Статус");
+        float width = 32 + 12 + label_width(TXT_CHOICE, label);
         float left = t->cx - width * .5f;
         sc_icon(s, links[i].icon, left + 16, t->cy, 32, links[i].color, a);
-        sc_label(s, TXT_CHOICE, links[i].label, left + 44, t->cy, -1, COL_PLUSH, a);
+        sc_label(s, TXT_CHOICE, label, left + 44, t->cy, -1, COL_PLUSH, a);
     }
 }
 
