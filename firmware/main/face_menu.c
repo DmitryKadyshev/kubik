@@ -1,5 +1,6 @@
 #include "face_internal.h"
 #include "ui_theme.h"
+#include "ui_text.h"
 
 // ------------------------------------------------------------------ settings menu
 // Full screen control centre: narrow sliders, three large navigation targets,
@@ -88,9 +89,10 @@ int face_menu_hit(const face_t *f, int x, int y, int *part) {
     if (!f->menu.open || f->menu.k < 1.f) return -1;
     if (f->menu.display) {
         if (x >= 40 && x <= 440) {
-            if (y >= 80 && y <= 170) return MENU_DISPLAY_MODE;
-            if (y >= 182 && y <= 272) return MENU_DISPLAY_TIMEOUT;
-            if (y >= 284 && y <= 374) return MENU_DISPLAY_IDLE;
+            if (y >= 58 && y <= 132) return MENU_DISPLAY_MODE;
+            if (y >= 142 && y <= 216) return MENU_DISPLAY_TIMEOUT;
+            if (y >= 226 && y <= 300) return MENU_DISPLAY_IDLE;
+            if (y >= 310 && y <= 384) return MENU_DISPLAY_LANGUAGE;
             if (y >= 396 && y <= 460) return MENU_DISPLAY_BACK;
         }
         return -1;
@@ -259,22 +261,25 @@ static void draw_navigation(scene_t *s, const face_menu_t *m, float k) {
 }
 
 static void draw_display_settings(scene_t *s, const face_menu_t *m) {
-    static const char *const modes[] = {"Automatic", "Wake on activity", "Always on", "Desktop"};
+    const char *modes[] = {ui_local("Automatic","Автоматически"), ui_local("Wake on activity","При активности"),
+                           ui_local("Always on","Всегда включён"),ui_local("Desktop","Настольный")};
     char timeout[32], idle[32];
-    snprintf(timeout, sizeof timeout, m->display_timeout ? "%d sec" : "Never", m->display_timeout);
-    snprintf(idle, sizeof idle, "%d%%", m->idle_brightness);
-    const char *mode = modes[m->display_mode >= 0 && m->display_mode < 4 ? m->display_mode : 1];
-    const char *labels[] = {"Mode", "Screen timeout", "Idle brightness"};
-    const char *values[] = {mode, timeout, idle};
-    sc_label(s, TXT_CHOICE, "Display", 240, 36, 0, COL_PLUSH, 1);
-    for (int i = 0; i < 3; ++i) {
-        float y = 125 + 102 * i;
-        sc_rbox(s, 240, y, 200, 45, 28, 0, COL_TILE, 1);
-        sc_label(s, TXT_ACTION, labels[i], 240, y - 18, 0, COL_PLUSH, 1);
-        sc_label(s, TXT_CHOICE, values[i], 240, y + 15, 0, COL_MINT, 1);
+    if(m->display_timeout) snprintf(timeout,sizeof timeout,"%d %s",m->display_timeout,ui_local("sec","сек"));
+    else snprintf(timeout,sizeof timeout,"%s",ui_local("Never","Никогда"));
+    snprintf(idle,sizeof idle,"%d%%",m->idle_brightness);
+    const char *mode=modes[m->display_mode>=0&&m->display_mode<4?m->display_mode:1];
+    const char *labels[]={ui_local("Mode","Режим"),ui_local("Screen timeout","Тайм-аут экрана"),
+        ui_local("Idle brightness","Яркость покоя"),ui_local("Language","Язык")};
+    const char *values[]={mode,timeout,idle,ui_local("English","Русский")};
+    sc_label(s,TXT_CHOICE,ui_local("Display","Экран"),240,30,0,COL_PLUSH,1);
+    for(int i=0;i<4;i++){
+        float y=95+84*i;
+        sc_rbox(s,240,y,200,37,24,0,COL_TILE,1);
+        sc_label(s,TXT_ACTION,labels[i],240,y-16,0,COL_PLUSH,1);
+        sc_label(s,TXT_CHOICE,values[i],240,y+13,0,COL_MINT,1);
     }
-    sc_rbox(s, 240, 428, 140, 32, 24, 0, COL_TILE, 1);
-    sc_label(s, TXT_CHOICE, "Back", 240, 428, 0, COL_PLUSH, 1);
+    sc_rbox(s,240,428,140,32,24,0,COL_TILE,1);
+    sc_label(s,TXT_CHOICE,ui_local("Back","Назад"),240,428,0,COL_PLUSH,1);
 }
 
 void draw_menu(face_t *f, scene_t *s) {
@@ -288,16 +293,16 @@ void draw_menu(face_t *f, scene_t *s) {
         draw_menu_actions(s, m, k, pt); draw_navigation(s, m, k);
         const tile_t *d = &k_tiles[MENU_DISPLAY];
         draw_tile(s, d, k, m->pressed == MENU_DISPLAY, pt, COL_TILE);
-        sc_label(s, TXT_CHOICE, "Display", d->cx, d->cy, 0, COL_MINT, k);
+        sc_label(s, TXT_CHOICE, ui_local("Display","Экран"), d->cx, d->cy, 0, COL_MINT, k);
     }
     else {
-        sc_label(s, TXT_ACTION, "Speech", k_sound[0].cx, 424, 0, COL_MINT, 1);
-        sc_label(s, TXT_ACTION, "Interface", k_sound[1].cx, 424, 0, COL_MINT, 1);
+        sc_label(s, TXT_ACTION, ui_local("Speech","Речь"), k_sound[0].cx, 424, 0, COL_MINT, 1);
+        sc_label(s, TXT_ACTION, ui_local("Interface","Звуки"), k_sound[1].cx, 424, 0, COL_MINT, 1);
     }
-    sc_label(s, TXT_ACTION, m->sound ? "Sound" : "Settings", 52, 36, -1, COL_PLUSH, 1);
+    sc_label(s, TXT_ACTION, m->sound ? ui_local("Sound","Звук") : ui_local("Settings","Настройки"), 52, 36, -1, COL_PLUSH, 1);
     if (!m->sound && m->service) {
         sc_rbox(s, 272, 36, 54, 28, 22, 0, COL_TILE, 1);
-        sc_label(s, TXT_ACTION, "Events", 272, 36, 0, COL_GOLD, 1);
+        sc_label(s, TXT_ACTION, ui_local("Events","События"), 272, 36, 0, COL_GOLD, 1);
     }
     draw_battery(f, s, true);
 }
