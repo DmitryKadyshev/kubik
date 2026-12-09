@@ -46,6 +46,7 @@ typedef struct {
     int ui_volume;   // interface / character sounds, 0..100
     int brightness;  // 10..255
     int ui_lang; // 0 English, 1 Russian
+    bool toy_mode; // standalone local interaction; no agent transport
     bool mascot_skin;
     bool usb_preferred; // prefer an authenticated USB bridge; Wi-Fi remains fallback
     display_mode_t display_mode;
