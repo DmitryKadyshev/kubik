@@ -202,6 +202,7 @@ export async function runBridge(opts) {
           return { ok: true, enabled: route.enabled };
         },
       }))
+      .on('error', e => { log('Control HTTP error:', e.message); process.exit(1); })
       .listen(opts.control ?? 18791, '127.0.0.1');
   }
 
@@ -297,7 +298,11 @@ export async function runBridge(opts) {
 
   // The port is opened only when nothing else has it, and not until the quiet time after it disappeared has passed
   // (serial-guard.mjs: the chip re-enumerates after a reset, and a line change then can leave it stuck).
-  const retry = () => setTimeout(attach, policy.wait());
+  const retry = () => setTimeout(safeAttach, policy.wait());
+  async function safeAttach() {
+    try { await attach(); }
+    catch (e) { log('USB attach failed:', e.stack || e.message); policy.failed(); retry(); }
+  }
 
   async function attach() {
     const path = opts.port || (await findPort());
@@ -333,7 +338,6 @@ export async function runBridge(opts) {
     });
     lastData = Date.now();
     port.on('data', (c) => { lastData = Date.now(); deframer.push(c); });
-    route.attach();
     port.on('close', () => {
       diagnostics.disconnects++;
       log('device disconnected');
@@ -345,6 +349,7 @@ export async function runBridge(opts) {
       retry();
     });
     port.on('error', (e) => log('port error:', e.message));
+    route.attach();
   }
 
   setInterval(() => route.announce(), 1000);
@@ -363,7 +368,7 @@ export async function runBridge(opts) {
       log(`audio: mic ${(stats.upAudio / 1024).toFixed(0)} KiB up, speech ${(stats.downAudio / 1024).toFixed(0)} KiB down`);
     stats.upAudio = stats.downAudio = 0;
   }, 10000);
-  await attach();
+  await safeAttach();
   log(opts.server ? 'using explicit server override' : 'using the server configured on the device');
 }
 
