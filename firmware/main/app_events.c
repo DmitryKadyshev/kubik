@@ -1,6 +1,7 @@
 #include "app_lab.h"
 #include "app_journal.h"
 #include "app_internal.h"
+#include "power_reaction.h"
 #include "tess.h"
 
 #include <string.h>
@@ -414,7 +415,26 @@ static bool intercept_input(const app_ev_t *e) {
     return wake_from_dark(e) || dark_input_ignored(e) || app_lab_event(e);
 }
 
+static void handle_power_reaction(int event) {
+    if (s_setup || s_menu || s_pair_code[0] || s_power_off_at ||
+        s_power == PWR_GOODBYE || s_power == PWR_DARK_MANUAL ||
+        s_talk != TALK_IDLE || s_gen >= 0 || audio_stream_playing() ||
+        audio_mic_is_open() || app_voice_live_active() || s_act_own) return;
+    face_lock();
+    bool mascot = g_face.mascot_skin;
+    face_unlock();
+    if (!mascot) return;
+    power_fire(PE_WAKE, false);
+    face_lock();
+    g_face.power_reaction = event;
+    g_face.power_reaction_t = event == POWER_REACT_PLUG ? 2.5f : event == POWER_REACT_FULL ? 3.f : 1.5f;
+    face_unlock();
+    audio_sfx(event == POWER_REACT_PLUG ? SFX_CONNECT : event == POWER_REACT_FULL ? SFX_SETUP_OK : SFX_DISCONNECT);
+    disp_wake();
+}
+
 void app_handle(const app_ev_t *e) {
+    if (e->type == EV_POWER_REACTION) { handle_power_reaction(e->a); return; }
     if (intercept_input(e)) return;
     if (s_power_off_failed && e->type == EV_PWR_SHORT) esp_restart();
     if (s_power_off_at && e->type != EV_PWR_LONG) return;
