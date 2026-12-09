@@ -400,6 +400,10 @@ void menu_tap(int x, int y) {
         break;
     case MENU_DISPLAY_BACK:
         menu_back(); return;
+    case MENU_DISPLAY_LANGUAGE:
+        g_settings.ui_lang = g_settings.ui_lang ? UI_LANG_EN : UI_LANG_RU;
+        ui_set_language((ui_language_t)g_settings.ui_lang);
+        settings_save(); break;
     case MENU_DISPLAY_MODE:
         g_settings.display_mode = (g_settings.display_mode + 1) % DISPLAY_MODE_COUNT;
         settings_save(); break;
