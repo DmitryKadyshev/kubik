@@ -92,7 +92,7 @@ int face_menu_hit(const face_t *f, int x, int y, int *part) {
             if (y >= 55 && y <= 117) return MENU_DISPLAY_MODE;
             if (y >= 122 && y <= 184) return MENU_DISPLAY_TIMEOUT;
             if (y >= 189 && y <= 251) return MENU_DISPLAY_IDLE;
-            if (y >= 256 && y <= 318) return MENU_DISPLAY_LANGUAGE;
+            if (y >= 256 && y <= 318) { *part=x<240?0:1; return MENU_DISPLAY_LANGUAGE; }
             if (y >= 323 && y <= 385) return MENU_DISPLAY_TOY;
             if (y >= 396 && y <= 460) return MENU_DISPLAY_BACK;
         }
@@ -279,7 +279,14 @@ static void draw_display_settings(scene_t *s, const face_menu_t *m) {
         float y=86+67*i;
         sc_rbox(s,240,y,200,31,20,0,COL_TILE,1);
         sc_label(s,TXT_ACTION,labels[i],240,y-14,0,COL_PLUSH,1);
-        sc_label(s,TXT_CHOICE,values[i],240,y+12,0,COL_MINT,1);
+        if(i==3) {
+            for(int lang=0;lang<2;lang++){
+                float x=lang?338:142;
+                bool selected=ui_language()==lang;
+                sc_rbox(s,x,y+12,94,15,12,0,selected?0x7651A9:0x30263E,1);
+                sc_label(s,TXT_ACTION,lang?"Русский":"English",x,y+12,0,selected?0xFFF4FA:0xC6B4E5,1);
+            }
+        } else sc_label(s,TXT_CHOICE,values[i],240,y+12,0,COL_MINT,1);
     }
     sc_rbox(s,240,428,140,32,24,0,COL_TILE,1);
     sc_label(s,TXT_CHOICE,ui_local("Back","Назад"),240,428,0,COL_PLUSH,1);
