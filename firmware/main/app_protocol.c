@@ -178,6 +178,8 @@ static bool config_save_connection(cJSON *j, bool *connection_change, char *repl
     return false;
 }
 static void config_set_values(cJSON *j, char *reply, size_t cap) {
+    cJSON *toy = cJSON_GetObjectItem(j, "toy_mode");
+    if (toy && !cJSON_IsBool(toy)) { snprintf(reply,cap,"{\"ok\":false,\"error\":\"toy_mode must be boolean\"}"); return; }
     cJSON *lang = cJSON_GetObjectItem(j, "language");
     if (lang && (!cJSON_IsString(lang) || (strcmp(lang->valuestring,"en") && strcmp(lang->valuestring,"ru")))) {
         snprintf(reply,cap,"{\"ok\":false,\"error\":\"language must be en or ru\"}");
@@ -237,6 +239,10 @@ static void config_set_values(cJSON *j, char *reply, size_t cap) {
     if (preferred) {
         g_settings.usb_preferred = cJSON_IsTrue(preferred);
         link_set_usb_preferred(g_settings.usb_preferred);
+    }
+    if (toy && g_settings.toy_mode != cJSON_IsTrue(toy)) {
+        g_settings.toy_mode = cJSON_IsTrue(toy);
+        connection_change = true;
     }
     settings_save();
     snprintf(reply, cap, "{\"ok\":true,\"rebooting\":%s}", connection_change ? "true" : "false");
@@ -477,6 +483,7 @@ static void config_info(char *reply, size_t cap) {
     status_json_bool(info, "usb_power", power.usb_power);
     status_json_bool(info, "power_known", power.power_known);
     status_json_string(info, "language", g_settings.ui_lang ? "ru" : "en");
+    status_json_bool(info, "toy_mode", g_settings.toy_mode);
     status_json_bool(info, "mascot_skin", KUBIK_CHARACTER == CHARACTER_TESS && g_settings.mascot_skin);
     status_json_bool(info, "usb_preferred", g_settings.usb_preferred);
     status_json_bool(info, "wifi_connected", wifi_sta_connected());
