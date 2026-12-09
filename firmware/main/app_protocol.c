@@ -178,6 +178,10 @@ static bool config_save_connection(cJSON *j, bool *connection_change, char *repl
     return false;
 }
 static void config_set_values(cJSON *j, char *reply, size_t cap) {
+    cJSON *personality = cJSON_GetObjectItem(j,"personality");
+    if (personality && (!cJSON_IsNumber(personality) || personality->valueint<0 || personality->valueint>=ML_COUNT || personality->valuedouble!=personality->valueint)) {
+        snprintf(reply,cap,"{\"ok\":false,\"error\":\"personality must be integer 0..5\"}"); return;
+    }
     cJSON *toy = cJSON_GetObjectItem(j, "toy_mode");
     if (toy && !cJSON_IsBool(toy)) { snprintf(reply,cap,"{\"ok\":false,\"error\":\"toy_mode must be boolean\"}"); return; }
     cJSON *lang = cJSON_GetObjectItem(j, "language");
@@ -214,6 +218,11 @@ static void config_set_values(cJSON *j, char *reply, size_t cap) {
     if (cJSON_IsNumber(brightness) && brightness->valueint >= 10 && brightness->valueint <= 255) {
         g_settings.brightness = brightness->valueint;
         if (!power_is_asleep(s_power)) disp_brightness_fade(power_brightness(s_power, brightness->valueint), 300);
+    }
+    if (personality) {
+        g_settings.personality=personality->valueint;
+        face_lock(); g_face.life.personality=g_settings.personality; g_face.life.remaining=0; face_unlock();
+        menu_sync(); disp_wake();
     }
     if (lang) {
         g_settings.ui_lang = !strcmp(lang->valuestring,"ru") ? UI_LANG_RU : UI_LANG_EN;
@@ -484,6 +493,7 @@ static void config_info(char *reply, size_t cap) {
     status_json_bool(info, "usb_power", power.usb_power);
     status_json_bool(info, "power_known", power.power_known);
     status_json_string(info, "language", g_settings.ui_lang ? "ru" : "en");
+    status_json_integer(info, "personality",g_settings.personality);
     status_json_bool(info, "toy_mode", g_settings.toy_mode);
     status_json_bool(info, "mascot_skin", KUBIK_CHARACTER == CHARACTER_TESS && g_settings.mascot_skin);
     status_json_bool(info, "usb_preferred", g_settings.usb_preferred);
