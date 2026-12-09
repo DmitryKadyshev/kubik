@@ -154,7 +154,7 @@ static bool decode_host_hello(const char *text, size_t len, usb_status_t *status
 static void host_hello(const char *text, size_t len) {
     usb_status_t status;
     uint32_t epoch;
-    if (!decode_host_hello(text, len, &status, &epoch)) return;
+    if (g_settings.toy_mode || !decode_host_hello(text, len, &status, &epoch)) return;
     xSemaphoreTake(s_route_mtx, portMAX_DELAY);
     atomic_store(&s_host_ms, now_ms());
     atomic_store(&s_host_seen, true);
@@ -185,7 +185,7 @@ static void dispatch_usb_input(uint8_t type, uint8_t *data, size_t len) {
     else if (type == F_AUDIO && len >= 2 && s_h.on_audio) s_h.on_audio(data[0], data[1], data + 2, len - 2);
 }
 static void usb_routed_input(uint8_t type, uint8_t *data, size_t len) {
-    if (muse_backend_selected()) return;
+    if (g_settings.toy_mode || muse_backend_selected()) return;
     if (len < LINK_USB_EPOCH_BYTES) return;
     uint32_t epoch = read_epoch(data);
     data += LINK_USB_EPOCH_BYTES; len -= LINK_USB_EPOCH_BYTES;
@@ -485,7 +485,7 @@ static void manager_task(void *arg) {
     manager_retry_t retry = {.boot = now_ms(), .next_ws = now_ms() + 3000, .backoff = 2000};
     s_ws_down_ms = retry.boot + USB_BOOT_GRACE_MS - USB_DROP_GRACE_MS;  // boot: the longer grace
     for (;;) {
-        if (muse_backend_selected()) { vTaskDelay(pdMS_TO_TICKS(200)); continue; }
+        if (g_settings.toy_mode || muse_backend_selected()) { vTaskDelay(pdMS_TO_TICKS(200)); continue; }
         manager_state_t s = {.now = now_ms(), .wifi_ok = manager_wifi_ok()};
         bool prefer_usb = manager_prefer_usb();
         manager_snapshot(&s); manager_send_hello(&s); manager_send_challenge(&s);
@@ -513,6 +513,6 @@ void link_init(const link_handlers_t *h) {
     };
     link_usb_start(&usb_handlers);
     esp_log_set_vprintf(link_usb_log_vprintf);
-    muse_backend_init(&s_h, muse_route);
+    if (!g_settings.toy_mode) muse_backend_init(&s_h, muse_route);
     ESP_ERROR_CHECK(xTaskCreate(manager_task, "link", 5632, NULL, 4, NULL) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
 }
