@@ -49,8 +49,7 @@ void mascot_status_draw(face_t *f, scene_t *s) {
     line[n]=0;
     if(f->bub_text[n]) strcat(line,"...");
     float tw=label_width(TXT_BUBBLE,line);
-    float hw=tw>0?(tw+58.f)*.5f:24.f;
-    hw=fminf(hw,155.f);
+    const float hw=155.f; // fixed 310 px for every status
     float x=240-hw+24;
     uint32_t bg=0x352841;
     if(f->bub_icon==BUB_OK) bg=0x293832;
@@ -58,5 +57,5 @@ void mascot_status_draw(face_t *f, scene_t *s) {
     else if(f->bub_icon==BUB_NOT_HEARD || f->bub_icon==BUB_BUSY) bg=0x40313C;
     sc_rbox(s,240,44,hw,24,24,0,bg,a);
     draw_mascot_bubble_icon(s,f->bub_icon,x,44,18,f->bub_t,a);
-    if(tw>0) sc_label(s,TXT_BUBBLE,line,x+24,44,-1,0xF3EDF9,a);
+    if(tw>0) sc_label(s,TXT_BUBBLE,line,264,44,0,0xF3EDF9,a);
 }
