@@ -47,7 +47,9 @@ function scheduleRestart(token) {
   retryTimer=setTimeout(()=>start(false).catch(e=>{append('Restart error: '+e.stack);scheduleRestart(generation)}),delay);
 }
 async function start(reset=true) {
-  await stop();if(reset)failures=0;
+  const expected=generation+1;
+  await stop();if(expected!==generation||quitting)return;
+  if(reset)failures=0;
   const token=generation;const port=await freePort();if(token!==generation||quitting)return;
   control=port;
   const w=utilityProcess.fork(path.join(__dirname,'bridge-worker.cjs'),[JSON.stringify({port:config.port||undefined,server:config.server||null,usbRoute:config.route,control:port,quiet:false})],{serviceName:'Kubik USB Bridge',stdio:'pipe'});
@@ -92,10 +94,10 @@ if(!app.requestSingleInstanceLock()){app.quit();} else {
 app.on('second-instance',()=>{if(win)show()});
 app.whenReady().then(async()=>{
   configFile=path.join(app.getPath('userData'),'settings.json');logFile=path.join(app.getPath('userData'),'kubik.log');
-  crashReporter.start({uploadToServer:false,submitURL:''});
+  try{config=validate(JSON.parse(fs.readFileSync(configFile,'utf8')))}catch{config={...defaults}}
+  try{crashReporter.start({uploadToServer:false});}catch(e){append('Crash reporter error: '+e.message)}
   append('Application '+app.getVersion()+' started; Electron '+process.versions.electron);
   app.on('child-process-gone',(_event,details)=>append('Child process gone: '+JSON.stringify(details)));
-  try{config=validate(JSON.parse(fs.readFileSync(configFile,'utf8')))}catch{config={...defaults}}
   win=new BrowserWindow({width:580,height:780,minWidth:480,minHeight:600,show:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());
   win.on('close',e=>{if(!quitting){e.preventDefault();win.hide()}});
