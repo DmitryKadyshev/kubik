@@ -1,4 +1,5 @@
 #include "ui_text.h"
+#include <stdatomic.h>
 
 static const char *const k_en[STR_COUNT] = {
     [STR_NOT_HEARD] = "Didn’t catch that",
@@ -32,4 +33,43 @@ static const char *const k_en[STR_COUNT] = {
     [STR_RESET] = "Reset",
 };
 
-const char *str(str_id_t id) { return id < STR_COUNT && k_en[id] ? k_en[id] : ""; }
+static const char *const k_ru[STR_COUNT] = {
+    [STR_NOT_HEARD] = "Не расслышал",
+    [STR_TRY_AGAIN] = "Попробуйте ещё",
+    [STR_NO_ANSWER] = "Нет ответа",
+    [STR_OPENCLAW_OFFLINE] = "Агент недоступен",
+    [STR_WAITING_FOR_TIME] = "Жду время сети",
+    [STR_HOLD_TO_TALK] = "Удерживайте кнопку",
+    [STR_ADD_TO_OPENCLAW] = "Подключите адаптер",
+    [STR_NOT_ALLOWED] = "Нет доступа",
+    [STR_SERVER_KEY_CHANGED] = "Ключ изменён",
+    [STR_LISTENING] = "Слушаю",
+    [STR_PAUSE_TO_SEND] = "Пауза для отправки",
+    [STR_TAP_TO_SEND] = "Нажмите ещё раз",
+    [STR_THINKING] = "Думаю",
+    [STR_CONNECTED] = "Подключён",
+    [STR_PAIRED] = "Привязан",
+    [STR_STOPPED] = "Остановлено",
+    [STR_VOLUME] = "Громкость",
+    [STR_SETUP_CLOSED] = "Настройки закрыты",
+    [STR_WORKING] = "Работаю",
+    [STR_USING_TOOLS] = "Инструменты",
+    [STR_CODING] = "Пишу код",
+    [STR_BROWSING] = "Ищу в сети",
+    [STR_DEPLOYING] = "Развёртываю",
+    [STR_BUILDING] = "Собираю",
+    [STR_COMPACTING] = "Сжимаю контекст",
+    [STR_STILL_WORKING] = "Ещё работаю",
+    [STR_TURNING_OFF] = "Выключаюсь",
+    [STR_POWER_OFF] = "Выкл.",
+    [STR_RESET] = "Сброс",
+};
+static atomic_int language = UI_LANG_EN;
+void ui_set_language(ui_language_t value) { atomic_store(&language,value==UI_LANG_RU?UI_LANG_RU:UI_LANG_EN); }
+ui_language_t ui_language(void) { return (ui_language_t)atomic_load(&language); }
+const char *ui_local(const char *en, const char *ru) { return ui_language()==UI_LANG_RU?ru:en; }
+const char *str(str_id_t id) {
+    if ((unsigned)id >= STR_COUNT) return "";
+    if (ui_language()==UI_LANG_RU && k_ru[id]) return k_ru[id];
+    return k_en[id]?k_en[id]:"";
+}
