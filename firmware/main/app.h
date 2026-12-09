@@ -42,6 +42,7 @@ typedef enum {
     EV_VOICE_END,    // a = auto turn, b = empty/timeout; reserved delivery
     EV_INPUT_END,    // a = turn | reason<<8, b = stopped capture epoch; session scoped
     EV_AGENT_CAPS,   // a = STT available, b = TTS available (from the post-welcome capabilities frame)
+    EV_POWER_REACTION, // a = power_reaction_t
 } app_ev_type_t;
 
 // Agent activity, the categories of OpenClaw's status reactions (ACT_NONE = nothing running).
