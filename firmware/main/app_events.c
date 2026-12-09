@@ -95,7 +95,7 @@ static bool handle_control_event(const app_ev_t *e) {
         handle_boot_long(e);
         return true;
     case EV_SETUP_START:
-        setup_enter((setup_reason_t)e->a);
+        if (!g_settings.toy_mode) setup_enter((setup_reason_t)e->a);
         return true;
     case EV_PWR_SHORT:
         handle_power_short();
