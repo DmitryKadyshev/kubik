@@ -83,6 +83,31 @@ int main(void) {
         mascot_layout_draw(&f,&s);
         assert(s.n>5 && s.n<64);
     }
+    mascot_life_t life;
+    ml_init(&life,123);
+    for(int i=0;i<20;i++) ml_event(&life,ML_TAP);
+    assert(life.irritation>.8f && life.mood<.3f);
+    ml_event(&life,ML_PET);
+    assert(life.affection>.3f && life.irritation<.6f);
+    for(int i=0;i<120;i++) ml_step(&life,.016f,true,true,440,185,0,0,false);
+    assert(life.gx>20 && life.gx<=32);
+    for(int i=0;i<180;i++) ml_step(&life,.016f,true,false,0,0,0,0,false);
+    assert(fabsf(life.gx)<1);
+    for(int personality=0;personality<ML_COUNT;personality++){
+        life.personality=personality;
+        life.next=0;
+        ml_step(&life,.016f,true,false,0,0,0,0,false);
+        assert(life.action>ML_NONE && life.action<ML_COUNT_ACTION);
+        ml_step(&life,.016f,false,false,0,0,0,0,false);
+        assert(life.action==ML_NONE && life.remaining==0);
+    }
+    f.power_reaction_t=0; f.live_active=false; f.card_n=0;
+    f.life=life; f.mode=MODE_IDLE; f.emotion=EMO_NEUTRAL;
+    for(int action=1;action<ML_COUNT_ACTION;action++){
+        f.life.action=action;f.life.duration=2;f.life.remaining=1;
+        scene_begin(&s,0); mascot_layout_draw(&f,&s);
+        assert(s.n>5 && s.n<64);
+    }
     ui_set_language(UI_LANG_EN);
     puts("Mascot layout: 12 card layouts, pagination and EN/RU strings OK");
     return 0;
