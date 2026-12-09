@@ -24,7 +24,7 @@ static void draw_live_recording(const face_t *f, scene_t *s) {
     const uint32_t mint = 0x62E5C8, ink = 0x15171B;
     sc_rbox(s, 240, 414, 170, 25, 25, 0, mint, 1);
     sc_icon(s, ICON_MIC, 104, 414, 30, ink, 1);
-    sc_label(s, TXT_ACTION, "Listening", 130, 414, -1, ink, 1);
+    sc_label(s, TXT_ACTION, ui_local("Listening","Слушаю"), 130, 414, -1, ink, 1);
     // Level bars stay visible in silence; only measured microphone energy moves them.
     static const float weights[] = {.45f, .7f, .9f, 1.f, .9f, .7f, .45f};
     float level = f->mic_level;
@@ -40,14 +40,14 @@ static void draw_live_status(const face_t *f, scene_t *s) {
     if (!f->mascot_skin || !f->bub_icon) sc_label(s, TXT_ACTION, "GPT Live", 240, 36, 0, gold, 1);
     if (f->live_ready && f->live_mic) draw_live_recording(f, s);
     else {
-        const char *status = !f->live_ready ? "Connecting" : "Microphone unavailable";
+        const char *status = !f->live_ready ? ui_local("Connecting","Подключаюсь") : ui_local("Microphone unavailable","Микрофон недоступен");
         int icon = !f->live_ready ? ICON_PLUG :
                    f->mode == MODE_SPEAKING ? ICON_AUDIO_LINES : ICON_BRAIN;
         float left = 240 - (label_width(TXT_ACTION, status) + 42) * .5f;
         sc_icon(s, icon, left + 15, 414, 30, gold, 1);
         sc_label(s, TXT_ACTION, status, left + 42, 414, -1, gold, 1);
     }
-    sc_label(s, TXT_ACTION, "KEY to end", 240, 452, 0, ink, .8f);
+    sc_label(s, TXT_ACTION, ui_local("KEY to end","Кнопка: завершить"), 240, 452, 0, ink, .8f);
 }
 
 static void draw_menu_screen(face_t *f, scene_t *s) {
