@@ -1,4 +1,5 @@
 #include "app_internal.h"
+#include "power_reaction.h"
 #include "app_lab.h"
 
 #include <stdarg.h>
@@ -394,6 +395,7 @@ void setup_step(void) {
 
 // ------------------------------------------------------------------ events
 static void power_task(void *arg) {
+    power_reaction_state_t reaction = {0};
     while (1) {
         power_status_t p;
         pmic_read(&p);
@@ -403,7 +405,9 @@ static void power_task(void *arg) {
         face_lock();
         face_set_power(&g_face, p.battery_present, p.battery_pct, p.charging, p.power_known && p.usb_power);
         face_unlock();
-        vTaskDelay(pdMS_TO_TICKS(2000));  // also the delay before a plugged-in cable ends light sleep
+        power_reaction_t event = power_reaction_step(&reaction, now_ms(), p.power_known, p.usb_power, p.battery_present, p.battery_pct, p.charging);
+        if (event) app_post(EV_POWER_REACTION, event, 0);
+        vTaskDelay(pdMS_TO_TICKS(500));  // also the delay before a plugged-in cable ends light sleep
     }
 }
 
