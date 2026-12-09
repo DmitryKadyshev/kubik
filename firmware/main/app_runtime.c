@@ -324,11 +324,13 @@ void app_tick(void) {
     if (tick_power_off(t)) return;
     tick_ui_timeouts(t);
     app_guide_tick();
-    tick_network_power(t);
-    if (tick_recovery()) return;
+    if (!g_settings.toy_mode) {
+        tick_network_power(t);
+        if (tick_recovery()) return;
+    }
     status_tick();
     tick_pickup_sound(t);
-    tick_connection(t);
+    if (!g_settings.toy_mode) tick_connection(t);
     tick_playback(t);
     tick_conversation(t);
     tick_sleep(t);
@@ -391,6 +393,7 @@ static bool show_offline(int64_t t) {
 
 static face_mode_t awake_face_mode(int64_t t) {
     if (power_is_asleep(s_power)) return MODE_SLEEP;
+    if (g_settings.toy_mode) return MODE_IDLE;
     if (app_voice_live_active()) {
         if (speech_pose_active()) return MODE_SPEAKING;
         return audio_mic_is_open() ? MODE_LISTENING : MODE_THINKING;
@@ -487,7 +490,7 @@ void app_face_inputs(face_t *f) {
     f->mic_level = audio_mic_level();
     f->spk_level = audio_spk_level();
     if (debug) f->mic_level = f->spk_level = 0.5f + 0.4f * sinf(t * 0.03f);
-    f->offline_icon = s_offline_icon == BUB_NO_WIFI || s_offline_icon == BUB_NO_SERVER ? s_offline_icon : 0;
+    f->offline_icon = !g_settings.toy_mode && (s_offline_icon == BUB_NO_WIFI || s_offline_icon == BUB_NO_SERVER) ? s_offline_icon : 0;
     update_face_motion(f, t);
     f->dimmed = s_power == PWR_DIMMED || power_is_asleep(s_power);
     update_sleep_emotion(f, mode, t);
