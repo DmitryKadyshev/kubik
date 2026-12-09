@@ -21,6 +21,24 @@ static inline float ml_random(mascot_life_t *s){
 static inline void ml_init(mascot_life_t *s,uint32_t seed){
     *s=(mascot_life_t){.mood=.5f,.energy=.8f,.curiosity=.5f,.affection=.3f,.next=8,.tap_gap=10,.rng=seed,.initialized=true};
 }
+// Baseline expression is deliberately distinct from short-lived emotions.
+typedef struct { float eyes, smile, curve, brow, gaze; } mascot_pose_t;
+static inline mascot_pose_t ml_pose(unsigned personality) {
+    static const mascot_pose_t poses[ML_COUNT]={
+        {1.f,.55f,.65f,0,0},      // friendly
+        {1.08f,.18f,.18f,.08f,-5}, // curious
+        {.62f,0,-.8f,.55f,4},     // grumpy
+        {.43f,0,0,-.12f,12},      // sleepy
+        {1.12f,.72f,.95f,0,-4},   // energetic
+        {.88f,0,0,0,0}           // robot
+    };
+    return poses[personality<ML_COUNT?personality:0];
+}
+static inline void ml_select(mascot_life_t *s,unsigned p) {
+    s->personality=p<ML_COUNT?p:0;
+    s->action=ML_NONE; s->remaining=0; s->next=p==ML_SLEEPY?2.5f:5.f;
+    if(p==ML_SLEEPY) s->energy=.4f;
+}
 static inline void ml_event(mascot_life_t *s,mascot_event_t ev){
     s->idle=0; s->boredom=0; s->remaining=0; s->next=6;
     if(ev==ML_TAP){
@@ -57,7 +75,7 @@ static inline void ml_step(mascot_life_t *s,float dt,bool active,bool down,float
     else if(s->remaining>0){s->remaining=fmaxf(0,s->remaining-dt);}
     else if((s->next-=dt)<=0){
         unsigned a=1+(unsigned)(ml_random(s)*(ML_COUNT_ACTION-1));
-        if(p==ML_SLEEPY && ml_random(s)<.6f)a=ML_YAWN;
+        if(p==ML_SLEEPY) a=s->previous==ML_YAWN?ML_WINK:ML_YAWN;
         if(p==ML_GRUMPY && ml_random(s)<.5f)a=ML_ROLL;
         if(p==ML_CURIOUS && ml_random(s)<.55f)a=ML_LOOK;
         if(a==s->previous)a=1+a%(ML_COUNT_ACTION-1);
