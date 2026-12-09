@@ -61,6 +61,7 @@ void audio_tess_gesture(float x, float y);
 void audio_tess_cue(tess_cue_t cue, float strength, float position);
 // A sound of Tess's body; like a mood word, never over the microphone or a spoken reply.
 void audio_tess_tone(const tess_tone_t *tone);
+void audio_set_mascot_mute(bool enabled);
 void audio_set_volume(int pct); // agent speech only
 void audio_set_ui_volume(int pct); // interface and character sounds
 
