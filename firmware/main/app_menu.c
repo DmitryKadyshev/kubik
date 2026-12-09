@@ -404,7 +404,7 @@ void menu_tap(int x, int y) {
         menu_back(); return;
     case MENU_DISPLAY_PERSONALITY:
         g_settings.personality=(g_settings.personality+1)%ML_COUNT;
-        face_lock(); g_face.life.personality=g_settings.personality; g_face.life.remaining=0; face_unlock();
+        face_lock(); ml_select(&g_face.life,g_settings.personality); if(g_face.mode==MODE_IDLE) face_set_emotion(&g_face,EMO_NEUTRAL,-1); face_unlock();
         settings_save(); menu_sync(); disp_wake(); return;
     case MENU_DISPLAY_TOY:
         g_settings.toy_mode = !g_settings.toy_mode;
