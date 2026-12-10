@@ -94,7 +94,7 @@ int face_menu_hit(const face_t *f, int x, int y, int *part) {
             if (y >= 189 && y <= 251) return MENU_DISPLAY_IDLE;
             if (y >= 256 && y <= 318) { *part=x<240?0:1; return MENU_DISPLAY_LANGUAGE; }
             if (y >= 323 && y <= 385) return x<240?MENU_DISPLAY_TOY:MENU_DISPLAY_PERSONALITY;
-            if (y >= 396 && y <= 460) return MENU_DISPLAY_BACK;
+            if (y >= 396 && y <= 460) return f->mascot_skin && x > 240 ? MENU_DISPLAY_OTA : MENU_DISPLAY_BACK;
         }
         return -1;
     }
@@ -263,7 +263,7 @@ static void draw_navigation(scene_t *s, const face_menu_t *m, float k) {
     }
 }
 
-static void draw_display_settings(scene_t *s, const face_menu_t *m) {
+static void draw_display_settings(scene_t *s, const face_menu_t *m, bool ota) {
     const char *modes[] = {ui_local("Automatic","Автоматически"), ui_local("Wake on activity","При активности"),
                            ui_local("Always on","Всегда включён"),ui_local("Desktop","Настольный")};
     char timeout[32], idle[32];
@@ -298,15 +298,22 @@ static void draw_display_settings(scene_t *s, const face_menu_t *m) {
             }
         } else sc_label(s,TXT_CHOICE,values[i],240,y+12,0,COL_MINT,1);
     }
-    sc_rbox(s,240,428,140,32,24,0,COL_TILE,1);
-    sc_label(s,TXT_CHOICE,ui_local("Back","Назад"),240,428,0,COL_PLUSH,1);
+    if (ota) {
+        sc_rbox(s,138,428,98,32,20,0,COL_TILE,1);
+        sc_label(s,TXT_CHOICE,ui_local("Back","Назад"),138,428,0,COL_PLUSH,1);
+        sc_rbox(s,342,428,98,32,20,0,COL_TILE,1);
+        sc_label(s,TXT_CHOICE,ui_local("Firmware","Прошивка"),342,428,0,COL_MINT,1);
+    } else {
+        sc_rbox(s,240,428,140,32,24,0,COL_TILE,1);
+        sc_label(s,TXT_CHOICE,ui_local("Back","Назад"),240,428,0,COL_PLUSH,1);
+    }
 }
 
 void draw_menu(face_t *f, scene_t *s) {
     const face_menu_t *m = &f->menu;
     float k = clampf((m->k - MENU_SWAP) / (1 - MENU_SWAP), 0, 1);
     if (k <= 0) return;
-    if (m->display) { draw_display_settings(s, m); return; }
+    if (m->display) { draw_display_settings(s, m, f->mascot_skin); return; }
     float pt = m->pressed_t;
     draw_menu_sliders(s, m, k, pt);
     if (!m->sound) {
