@@ -2,6 +2,7 @@
 #include "app_lab.h"
 #include "app_status.h"
 #include "app_internal.h"
+#include "ota_engine.h"
 
 #include "audio.h"
 #include "board.h"
@@ -402,6 +403,8 @@ void menu_tap(int x, int y) {
         break;
     case MENU_DISPLAY_BACK:
         menu_back(); return;
+    case MENU_DISPLAY_OTA:
+        kubik_ota_arm(); return;
     case MENU_DISPLAY_PERSONALITY:
         g_settings.personality=(g_settings.personality+1)%ML_COUNT;
         face_lock(); ml_select(&g_face.life,g_settings.personality); if(g_face.mode==MODE_IDLE) face_set_emotion(&g_face,EMO_NEUTRAL,-1); face_unlock();
