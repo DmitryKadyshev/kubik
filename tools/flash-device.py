@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify a Kubik release bundle and flash its four images over USB."""
+"""Verify a Kubik release bundle and flash its images over USB (legacy or OTA A/B)."""
 
 import argparse
 import hashlib
@@ -22,11 +22,20 @@ def bundle_files(directory):
     if not isinstance(parts, list) or len(parts) not in (4, 5):
         raise ValueError("Expected bootloader, partition table, app, assets and optional OTA data")
     assets_offset = 0x320000 if manifest['character'] == 'Tess' else 0x200000
-    expected_offsets = {0, 0x8000, 0x20000, assets_offset}
-    if manifest['character'] == 'Tess' and len(parts) == 5:
-        expected_offsets = {0, 0x8000, 0x10000, 0x20000, 0x820000}
-    if {part.get("offset") for part in parts} != expected_offsets:
+    expected = {"bootloader.bin": 0, "partition-table.bin": 0x8000,
+                "kubik.bin": 0x20000, "assets.bin": assets_offset}
+    ota = manifest['character'] == 'Tess' and len(parts) == 5
+    if ota:
+        expected["ota_data_initial.bin"] = 0x10000
+        expected["assets.bin"] = 0x820000
+    if len(parts) != len(expected) or {part.get("file"): part.get("offset") for part in parts} != expected:
         raise ValueError("Unexpected flash layout")
+    if ota:
+        if (directory / "ota_data_initial.bin").read_bytes() != b"\xff" * 0x2000:
+            raise ValueError("Invalid OTA Data initializer")
+        app = next(p for p in parts if p["file"] == "kubik.bin")
+        if not 0 < app.get("size", 0) <= 0x400000:
+            raise ValueError("Application exceeds OTA slot")
     ordered = sorted(parts, key=lambda part: part["offset"])
     validate_images(directory, ordered)
     return manifest
