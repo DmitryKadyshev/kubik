@@ -206,6 +206,9 @@ def package(build, output, character):
                      (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
         write_member(bundle, "flash-device.py", (ROOT / "tools/flash-device.py").read_bytes())
         write_member(bundle, "INSTALL.ru.txt", (ROOT / "docs/INSTALL.ru.txt").read_bytes())
+        if character == "TESS":
+            write_member(bundle, "OTA.ru.md", (ROOT / "docs/OTA.ru.md").read_bytes())
+            write_member(bundle, "ota-update.py", (ROOT / "tools/ota-update.py").read_bytes())
         for notice in (ROOT / "LICENSE", ROOT / "NOTICE", *sorted((ROOT / "licenses").iterdir())):
             write_member(bundle, notice.relative_to(ROOT).as_posix(), notice.read_bytes())
     print(f"{output}: Kubik {manifest['version']}, {output.stat().st_size:,} bytes, app partition {free:,} bytes free")
