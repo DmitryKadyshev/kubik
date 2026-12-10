@@ -5,6 +5,7 @@
 #include "app_journal.h"
 #include "app_game_probe.h"
 #include "app_internal.h"
+#include "mascot_api.h"
 #include "setup_request.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -123,6 +124,12 @@ static void handle_set_json(cJSON *j) {
     post_remote(EV_SRV_SET, setting_volume, protocol_integer(j, "brightness", 10, 255));
 }
 static void dispatch_json(cJSON *j, const char *type) {
+    if (!strncmp(type,"mascot.",7)) {
+        char reply[512]; uint32_t session=link_session();
+        mascot_api_command(j,type,session,reply,sizeof reply);
+        link_send_json_in_session(reply,session);
+        return;
+    }
     if (app_voice_receive(j, type)) return;
     if (!strcmp(type, "welcome")) handle_welcome_json(j);
     else if (!strcmp(type, "agent_options")) handle_agent_options(j);
@@ -529,7 +536,8 @@ static void config_agent_host(char *reply, size_t cap) {
         if (err == ESP_OK) app_post(EV_BOOT_LONG, 1, 0);
     }
 static void dispatch_config(cJSON *j, const char *command, char *reply, size_t cap) {
-    if (!strcmp(command, "set")) config_set(j, reply, cap);
+    if (!strncmp(command,"mascot.",7)) mascot_api_command(j,command,0,reply,cap);
+    else if (!strcmp(command, "set")) config_set(j, reply, cap);
     else if (!strcmp(command, "sim")) config_sim(j, reply, cap);
     else if (!strcmp(command, "speech")) app_speech_diagnostics(reply, cap);
     else if (!strcmp(command, "card")) config_card(j, reply, cap);
