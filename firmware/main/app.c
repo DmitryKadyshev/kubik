@@ -1,4 +1,5 @@
 #include "app_internal.h"
+#include "ota_engine.h"
 #include "power_reaction.h"
 #include "app_lab.h"
 
@@ -465,9 +466,9 @@ static void app_task(void *arg) {
             if (game_count) preempt_game();
         }
         for (unsigned n = 0; n < game_count; n++) apply_game_tap(&game_taps[n]);
-        flush_tess_progress();
+        if (!kubik_ota_active()) flush_tess_progress();
         app_tick();
-        app_wake_tick();
+        if (!kubik_ota_active()) app_wake_tick();
         if (!uxQueueMessagesWaiting(s_q)) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(app_tick_ms()));
     }
 }
