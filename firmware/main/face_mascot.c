@@ -109,11 +109,14 @@ static void mascot_power_draw(face_t *f,scene_t *s) {
 
 void face_mascot_draw(face_t *f, scene_t *s) {
     const float *v=f->cur.v;
-    const bool sleep=f->mode==MODE_SLEEP || f->emotion==EMO_SLEEPY;
-    const bool thinking=f->mode==MODE_THINKING || f->emotion==EMO_THINKING;
+    const mascot_overlay_t *o=&f->mascot_overlay;
+    bool external=o->active && (f->mode==MODE_IDLE || f->mode==MODE_OFFLINE) && !f->rub_in.down && !f->card_n;
+    emotion_t emotion=external && o->emotion>=0?(emotion_t)o->emotion:f->emotion;
+    const bool sleep=f->mode==MODE_SLEEP || emotion==EMO_SLEEPY;
+    const bool thinking=f->mode==MODE_THINKING || emotion==EMO_THINKING;
     const bool listening=f->mode==MODE_LISTENING;
     const bool speaking=f->mode==MODE_SPEAKING;
-    const bool offline=f->mode==MODE_OFFLINE;
+    const bool offline=f->mode==MODE_OFFLINE && !external;
     if(f->power_reaction_t>0 && !sleep && !listening && !speaking && !thinking) {
         mascot_power_draw(f,s); return;
     }
@@ -144,12 +147,12 @@ void face_mascot_draw(face_t *f, scene_t *s) {
         return;
     }
     if (!sleep && !listening && !speaking && !thinking &&
-        (f->dizzy_t > 0 || f->emotion == EMO_DIZZY)) {
+        (f->dizzy_t > 0 || emotion == EMO_DIZZY)) {
         s->bg=rgb565(BG);
         mascot_dizzy(f,s);
         return;
     }
-    const bool love=f->emotion==EMO_LOVE && !sleep;
+    const bool love=emotion==EMO_LOVE && !sleep;
     float y=clampf(f->hop*.18f,-8,8)+2*sinf(f->t*2);
     // Keep the bottom 100 px available to the standard card/live overlays.
     float ey=185+y, my=310+y;
@@ -176,14 +179,14 @@ void face_mascot_draw(face_t *f, scene_t *s) {
         open_r*=1-focus;
     }
     const mascot_life_t *life=&f->life;
-    bool living=f->mode==MODE_IDLE && !sleep && !f->card_n && life->initialized;
+    bool living=(f->mode==MODE_IDLE || external) && !sleep && !f->card_n && life->initialized;
     float micro=living&&life->remaining>0?sinf(PI*clampf(1-life->remaining/life->duration,0,1)):0;
     float life_round=0, life_mouth=0, life_curve=0;
     bool baseline=false;
     float baseline_curve=0;
     if(living) {
         gx=life->gx; gy=life->gy;
-        if(f->emotion==EMO_NEUTRAL) {
+        if(emotion==EMO_NEUTRAL) {
             mascot_pose_t pose=ml_pose(life->personality);
             baseline=true;
             baseline_curve=pose.curve;
@@ -207,6 +210,21 @@ void face_mascot_draw(face_t *f, scene_t *s) {
         if(f->rub_in.down) {
             float local_x=240+(f->rub_in.x-240)/fmaxf(.18f,f->mascot_scale);
             if(fabsf(local_x-240)<45) gx*=.5f;
+        }
+    }
+    if(external) {
+        float m=sinf(PI*clampf(o->phase,0,1));
+        if(o->gaze>=0){gx=o->gaze==1?-27:o->gaze==2?27:0;gy=o->gaze==3?-23:o->gaze==4?23:0;}
+        switch(o->action){
+        case ML_WINK: open_l*=1-m;break;
+        case ML_YAWN: open_l*=1-.8f*m;open_r*=1-.8f*m;life_round=.9f*m;break;
+        case ML_LOOK: gx=25*sinf(o->phase*2*PI);break;
+        case ML_ROLL: gx=22*sinf(o->phase*2*PI);gy=-20*m;break;
+        case ML_SNEEZE: open_l*=1-m;open_r*=1-m;life_mouth=.75f*m;y+=4*sinf(f->t*25)*m;break;
+        case ML_HICCUP: life_round=.7f*m;y-=6*m;break;
+        case ML_PUFF: life_round=.45f*m;break;
+        case ML_SMILE: happy=fmaxf(happy,.95f*m);life_curve=m;break;
+        default: break;
         }
     }
     ey=185+y;my=310+y;
@@ -266,7 +284,7 @@ void face_mascot_draw(face_t *f, scene_t *s) {
             sc_capsule(s,x+z,y0-z,x-z,y0+z,5,0xAE9CFF,.7f);
             sc_capsule(s,x-z,y0+z,x+z,y0+z,5,0xAE9CFF,.7f);
         }
-    }else if(happy>.6f || f->emotion==EMO_SURPRISED){
+    }else if(happy>.6f || emotion==EMO_SURPRISED){
         for(int i=0;i<3;i++)sc_capsule(s,390+i*12,56+i*8,397+i*14,40+i*6,7,GOLD,1);
     }
 }
