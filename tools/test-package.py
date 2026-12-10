@@ -66,6 +66,8 @@ def check_network_memory_profile():
     }
     for key, value in expected.items():
         assert config.get(key) == str(value), f'{CHARACTER}: unexpected generated {key}'
+    if CHARACTER == 'TESS':
+        assert config.get('CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE') == '1', 'OTA rollback must be enabled'
     for direction in ('RX', 'TX'):
         key = f'CONFIG_ESP_WIFI_AMPDU_{direction}_ENABLED'
         assert key not in config, f'{CHARACTER}: unexpected Wi-Fi aggregation'
@@ -400,6 +402,9 @@ def main():
             release.extractall(path)
         manifest = json.loads((path / "manifest.json").read_text())
         assert manifest["character"] == CHARACTER.title()
+        if CHARACTER == "TESS":
+            assert len(manifest["parts"]) == 5
+            assert (path / "ota_data_initial.bin").read_bytes() == b"\xff" * 0x2000
         check_manifest_character(path, manifest)
         assets = (path / "assets.bin").read_bytes()
         if CHARACTER == "TESS":
