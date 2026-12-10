@@ -64,6 +64,9 @@ int main(void) {
         ui_set_language((ui_language_t)part);
         assert(!strcmp(str(STR_WORKING),part?"Работаю":"Working"));
     }
+    int ota_part=-1;
+    assert(face_menu_hit(&f,138,428,&ota_part)==MENU_DISPLAY_BACK);
+    assert(face_menu_hit(&f,342,428,&ota_part)==MENU_DISPLAY_OTA);
     power_reaction_state_t p={0};
     assert(!power_reaction_step(&p,0,true,false,true,80,false));
     assert(!power_reaction_step(&p,500,true,false,true,80,false));
