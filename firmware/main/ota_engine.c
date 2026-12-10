@@ -39,6 +39,7 @@ typedef enum { B_UNSUPPORTED, B_PENDING, B_VALID, B_ERROR } boot_state_t;
 typedef enum { E_NONE, E_KEY, E_WIFI, E_POWER, E_BUSY, E_LAYOUT, E_PACKET, E_SIGNATURE, E_ASSETS, E_TRANSFER, E_FLASH, E_SERVER, E_TIMEOUT } ota_error_t;
 static atomic_int s_state, s_error, s_progress, s_boot;
 static atomic_bool s_key_ready, s_main_ready, s_frame_seen;
+static atomic_uint s_display_ms;
 static httpd_handle_t s_http;
 static esp_timer_handle_t s_boot_timer;
 static int64_t s_boot_at, s_arm_until, s_terminal_at;
@@ -158,10 +159,15 @@ void kubik_ota_boot_main_ready(void) {
         atomic_store(&s_key_ready, load_key(der, &size));
     }
 }
-void kubik_ota_frame_presented(void) { atomic_store(&s_frame_seen, true); }
+void kubik_ota_display_alive(bool presented) {
+    if (presented) atomic_store(&s_frame_seen, true);
+    atomic_store(&s_display_ms, (unsigned)(esp_timer_get_time() / 1000));
+}
 static void boot_tick(void) {
     if (atomic_load(&s_boot) != B_PENDING || !atomic_load(&s_main_ready) ||
-        !atomic_load(&s_frame_seen) || esp_timer_get_time() - s_boot_at < 12000000) return;
+        !atomic_load(&s_frame_seen) ||
+        (unsigned)(esp_timer_get_time() / 1000) - atomic_load(&s_display_ms) > 2000 ||
+        esp_timer_get_time() - s_boot_at < 12000000) return;
     if (app_nvs_lock() != ESP_OK) return;
     bool nvs_ok = app_nvs_ready_locked();
     app_nvs_unlock();
@@ -239,6 +245,11 @@ static esp_err_t response(httpd_req_t *req, const char *status, const char *body
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, body);
 }
+static esp_err_t reject(httpd_req_t *req, const char *status, const char *body) {
+    httpd_resp_set_hdr(req, "Connection", "close");
+    response(req, status, body);
+    return ESP_FAIL;  // never drain a rejected firmware body or reuse its connection
+}
 static void terminal(ota_state_t state, ota_error_t err) {
     atomic_store(&s_error, err);
     atomic_store(&s_state, state);
@@ -249,10 +260,10 @@ static esp_err_t upload(httpd_req_t *req) {
         httpd_req_get_hdr_value_str(req, "X-Kubik-OTA-Token", token, sizeof token) != ESP_OK ||
         strlen(token) != OTA_TOKEN_CHARS ||
         !ota_equal((const uint8_t *)token, (const uint8_t *)s_token, OTA_TOKEN_CHARS))
-        return response(req, "403 Forbidden", "{\"ok\":false,\"error\":\"not armed or bad token\"}");
+        return reject(req, "403 Forbidden", "{\"ok\":false,\"error\":\"not armed or bad token\"}");
     int waiting = O_WAIT;
     if (!atomic_compare_exchange_strong(&s_state, &waiting, O_VERIFY))
-        return response(req, "409 Conflict", "{\"ok\":false,\"error\":\"busy\"}");
+        return reject(req, "409 Conflict", "{\"ok\":false,\"error\":\"busy\"}");
     ota_error_t error = E_PACKET;
     const char *detail = "invalid OTA envelope";
     int64_t deadline = esp_timer_get_time() + TRANSFER_US;
@@ -324,7 +335,7 @@ fail:
     ESP_LOGW(TAG, "OTA rejected: %s", detail);
     char body[128];
     snprintf(body, sizeof body, "{\"ok\":false,\"error\":\"%s\"}", detail);
-    esp_err_t result_fail = response(req, "400 Bad Request", body);
+    esp_err_t result_fail = reject(req, "400 Bad Request", body);
     terminal(O_FAIL, error);
     return result_fail;
 }
