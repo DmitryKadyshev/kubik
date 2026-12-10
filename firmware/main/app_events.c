@@ -1,6 +1,7 @@
 #include "app_lab.h"
 #include "app_journal.h"
 #include "app_internal.h"
+#include "ota_engine.h"
 #include "power_reaction.h"
 #include "tess.h"
 
@@ -434,6 +435,10 @@ static void handle_power_reaction(int event) {
 }
 
 void app_handle(const app_ev_t *e) {
+    if (kubik_ota_active()) {
+        if (e->type == EV_TAP && e->b >= 390) kubik_ota_cancel();
+        return;
+    }
     if (e->type == EV_POWER_REACTION) { handle_power_reaction(e->a); return; }
     if (intercept_input(e)) return;
     if (s_power_off_failed && e->type == EV_PWR_SHORT) esp_restart();
