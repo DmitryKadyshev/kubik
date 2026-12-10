@@ -1,7 +1,7 @@
 name: Kubik Tess Mascot Face
 on:
   push:
-    branches: [feature/mascot-face]
+    branches: [feature/mascot-face, feature/mascot-ota]
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,5 +40,7 @@ jobs:
             dist/kubik-firmware-tess-0.6.4-mascot-face.zip
             dist/build-commit.txt
             dist/SHA256SUMS
+            firmware/build/kubik.bin
+            firmware/build/assets.bin
           if-no-files-found: error
           retention-days: 30
