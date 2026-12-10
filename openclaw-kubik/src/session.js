@@ -108,6 +108,10 @@ export class DeviceSession {
 
   handleMessage(message) {
     switch (message.t) {
+      case 'mascot.ack':
+      case 'mascot.status':
+      case 'mascot.capabilities':
+        this.mascotLast = message; return;
       case 'live_input_ack': this.#native?.acknowledge(message); return;
       case 'cancelled':
         if (this.#outputCancel?.gen === message.gen) this.#outputCancel.resolve();
