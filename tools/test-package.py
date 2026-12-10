@@ -39,7 +39,7 @@ def check_size_margin():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     partition = module.app_partition_size(CHARACTER)
-    assert partition == (0x300000 if CHARACTER == 'TESS' else 0x1E0000)
+    assert partition == (0x400000 if CHARACTER == 'TESS' else 0x1E0000)
     limit = partition - math.ceil(partition * module.MIN_APP_FREE)
     assert module.check_app_margin(limit, partition) == partition - limit
     try:
@@ -439,7 +439,7 @@ def main():
         assert "отключите USB-C" in no_sync.stderr and "PWR" in no_sync.stderr
         assert "Command '['" not in no_sync.stderr
 
-        image = path / manifest["parts"][2]["file"]
+        image = path / "kubik.bin"
         data = bytearray(image.read_bytes())
         data[-1] ^= 1
         image.write_bytes(data)
