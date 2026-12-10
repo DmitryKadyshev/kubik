@@ -373,7 +373,8 @@ static void display_task(void *arg) {
             stats.present_sum += t1 - t_face;
             if (t1 - t_face > stats.present_max) stats.present_max = t1 - t_face;
         }
-        if (presented) { kubik_ota_frame_presented(); ++stats.presented; stats.modes |= 1u << frame_mode; }
+        kubik_ota_display_alive(presented);
+        if (presented) { ++stats.presented; stats.modes |= 1u << frame_mode; }
         account_frame(&stats, f, &rs, t_face - t0, powered ? t1 - t_face : 0, t1 - t0);
         report_presented_mode(presented, frame_mode, report_mode, &shown_mode);
         if (t1 - stats.start > 10000000 || frame_diagnostics_requested()) {
