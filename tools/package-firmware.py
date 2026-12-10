@@ -16,17 +16,22 @@ from firmware_layout import partitions, partition_table
 ROOT = Path(__file__).resolve().parent.parent
 def images(character):
     table = partitions(character)
-    return ((0, "bootloader.bin", "bootloader/bootloader.bin"),
-            (0x8000, "partition-table.bin", "partition_table/partition-table.bin"),
-            (table['factory']['offset'], "kubik.bin", "kubik.bin"),
-            (table['assets']['offset'], "assets.bin", "assets.bin"))
+    app = table.get('ota_0', table.get('factory'))
+    result = [(0, "bootloader.bin", "bootloader/bootloader.bin"),
+              (0x8000, "partition-table.bin", "partition_table/partition-table.bin"),
+              (app['offset'], "kubik.bin", "kubik.bin"),
+              (table['assets']['offset'], "assets.bin", "assets.bin")]
+    if 'otadata' in table:
+        result.insert(2, (table['otadata']['offset'], "ota_data_initial.bin", "ota_data_initial.bin"))
+    return tuple(result)
 
 
 MIN_APP_FREE = 0.02  # of the app partition: room for the next features and for compiler differences between machines
 
 
 def app_partition_size(character='TESS'):
-    return partitions(character)['factory']['size']
+    table = partitions(character)
+    return table.get('ota_0', table.get('factory'))['size']
 
 
 def check_app_margin(size, partition):
