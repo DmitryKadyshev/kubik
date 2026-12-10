@@ -6,11 +6,14 @@ export class VoiceQueue {
   constructor({limit=32, ttl=120000}={}) { this.limit=limit; this.ttl=ttl; }
   dispatch(turn) {
     this.sweep();
+    if(turn.signal?.aborted || turn.isCurrent?.()===false)throw new Error('voice turn superseded');
     if (this.#items.size>=this.limit) throw new Error('voice queue full');
     return new Promise((resolve,reject)=>{
       const id=randomUUID();
       const entry={id,turn,createdAt:Date.now(),resolve,reject,claim:null};
       this.#items.set(id,entry);
+      entry.abort=()=>this.finish(entry,null,new Error('voice turn aborted'));
+      turn.signal?.addEventListener('abort',entry.abort,{once:true});
       entry.timer=setTimeout(()=>this.finish(entry,null,new Error('voice command expired')),this.ttl);
       entry.timer.unref?.();
     });
@@ -18,6 +21,7 @@ export class VoiceQueue {
   finish(e,value,error) {
     if(!this.#items.delete(e.id))return;
     clearTimeout(e.timer);
+    e.turn.signal?.removeEventListener('abort',e.abort);
     if(error)e.reject(error);else e.resolve(value);
   }
   sweep() {
@@ -36,6 +40,7 @@ export class VoiceQueue {
     this.sweep();
     const e=this.#items.get(id);
     if(!e || !e.claim || e.claim!==claim)throw new Error('unknown, expired or unowned voice command');
+    if(typeof text!=='string'||!text.trim()||Buffer.byteLength(text)>4096)throw new Error('invalid reply');
     this.finish(e,text);
     return {accepted:true};
   }
