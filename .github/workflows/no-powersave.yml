@@ -1,12 +1,23 @@
-name: Kubik Tess Mascot Face
+name: Kubik Tess Mascot OTA
 on:
   push:
-    branches: [feature/mascot-face, feature/mascot-ota]
+    branches: [feature/mascot-ota]
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: kubik-ota-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  ota-host:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 tools/test-ota.py
   firmware:
+    needs: ota-host
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -20,27 +31,26 @@ jobs:
         env:
           KUBIK_RENDER_TEST: mascot_layout
         run: python3 tools/test-render.py
-      - name: Build Tess and test flash package
+      - name: Build Tess and test OTA flash package
         shell: bash
         run: |
           source "$RUNNER_TEMP/esp-idf/export.sh"
           idf.py -C firmware -B "$PWD/firmware/build" -DKUBIK_CHARACTER=TESS build
           python3 tools/test-package.py --character TESS
           python3 tools/package-firmware.py --character TESS
+          python3 tools/test-ota.py dist/kubik-firmware-tess.zip
           mkdir -p dist/verified
           unzip -q dist/kubik-firmware-tess.zip -d dist/verified
           python3 dist/verified/flash-device.py --check
-          mv dist/kubik-firmware-tess.zip dist/kubik-firmware-tess-0.6.4-mascot-face.zip
+          mv dist/kubik-firmware-tess.zip dist/kubik-firmware-tess-0.6.4-mascot-ota.zip
           git rev-parse HEAD > dist/build-commit.txt
-          sha256sum dist/kubik-firmware-tess-0.6.4-mascot-face.zip > dist/SHA256SUMS
+          (cd dist && sha256sum kubik-firmware-tess-0.6.4-mascot-ota.zip > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: kubik-tess-0.6.4-mascot-face
+          name: kubik-tess-0.6.4-mascot-ota
           path: |
-            dist/kubik-firmware-tess-0.6.4-mascot-face.zip
+            dist/kubik-firmware-tess-0.6.4-mascot-ota.zip
             dist/build-commit.txt
             dist/SHA256SUMS
-            firmware/build/kubik.bin
-            firmware/build/assets.bin
           if-no-files-found: error
           retention-days: 30
