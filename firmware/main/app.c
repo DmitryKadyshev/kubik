@@ -1,4 +1,5 @@
 #include "app_internal.h"
+#include "mascot_api.h"
 #include "power_reaction.h"
 #include "app_lab.h"
 
@@ -477,6 +478,7 @@ void app_start(void) {
     s_last_activity = s_boot_ms;
     s_q = xQueueCreate(32, sizeof(app_ev_t));
     ESP_ERROR_CHECK(s_q ? ESP_OK : ESP_ERR_NO_MEM);
+    mascot_api_init();
     app_speech_init();
     app_wake_init();
     link_handlers_t h;
