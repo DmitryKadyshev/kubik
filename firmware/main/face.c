@@ -327,6 +327,20 @@ void face_draw(face_t *f, scene_t *s) {
             if (f->offline_icon_last) draw_bubble_icon(s, f->offline_icon_last, CRON_X, CRON_Y, BUBBLE_R, f->t, smooth01(f->offline_k));
         }
         draw_card(f, s);
+        if(f->mascot_skin && f->mascot_overlay.active && !f->card_n &&
+           (f->mode==MODE_IDLE || f->mode==MODE_OFFLINE)) {
+            const mascot_overlay_t *o=&f->mascot_overlay;
+            if(o->text[0]) {
+                char line[101]; size_t n=label_prefix(TXT_ACTION,o->text,96,330.f,"...");
+                memcpy(line,o->text,n);line[n]=0;
+                if(o->text[n])strcat(line,"...");
+                sc_label(s,TXT_ACTION,line,240,394,0,0xF3EDF9,1);
+            }
+            if(o->progress>=0) {
+                sc_rbox(s,240,429,135,6,6,0,0x352841,1);
+                if(o->progress>0)sc_rbox(s,105+1.35f*o->progress,429,1.35f*o->progress,6,6,0,0xB99AEF,1);
+            }
+        }
         draw_battery(f, s, false);
         draw_live_status(f, s);
         draw_event_overlay(f, s);
