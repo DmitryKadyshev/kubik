@@ -19,10 +19,12 @@ def bundle_files(directory):
     if manifest.get("character") not in {"Tess", "Plush"}:
         raise ValueError("Firmware character is missing or invalid")
     parts = manifest.get("parts")
-    if not isinstance(parts, list) or len(parts) != 4:
-        raise ValueError("Expected bootloader, partition table, app and assets")
+    if not isinstance(parts, list) or len(parts) not in (4, 5):
+        raise ValueError("Expected bootloader, partition table, app, assets and optional OTA data")
     assets_offset = 0x320000 if manifest['character'] == 'Tess' else 0x200000
     expected_offsets = {0, 0x8000, 0x20000, assets_offset}
+    if manifest['character'] == 'Tess' and len(parts) == 5:
+        expected_offsets = {0, 0x8000, 0x10000, 0x20000, 0x820000}
     if {part.get("offset") for part in parts} != expected_offsets:
         raise ValueError("Unexpected flash layout")
     ordered = sorted(parts, key=lambda part: part["offset"])
@@ -108,7 +110,7 @@ def main():
     args = parser.parse_args()
     directory = args.bundle.resolve()
     manifest = bundle_files(directory)
-    print(f"Kubik {manifest['version']} · {manifest['character']}: all four images verified")
+    print(f"Kubik {manifest['version']} · {manifest['character']}: all images verified")
     if args.check:
         return
     port = select_port(args.port)
