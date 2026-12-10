@@ -5,6 +5,7 @@
 #include "app_journal.h"
 #include "app_game_probe.h"
 #include "app_internal.h"
+#include "ota_engine.h"
 #include "setup_request.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -137,6 +138,7 @@ static void dispatch_json(cJSON *j, const char *type) {
     else if (!strcmp(type, "set")) handle_set_json(j);
 }
 static void on_json(const char *json, size_t len) {
+    if (kubik_ota_active()) return;
     cJSON *j = cJSON_ParseWithLength(json, len);
     if (!j) { ESP_LOGW(TAG, "JSON rejected (%u bytes)", (unsigned)len); return; }
     const char *type = cJSON_GetStringValue(cJSON_GetObjectItem(j, "t"));
@@ -144,9 +146,11 @@ static void on_json(const char *json, size_t len) {
     cJSON_Delete(j);
 }
 static void on_audio(uint8_t kind, uint8_t tag, const uint8_t *pcm, size_t len) {
+    if (kubik_ota_active()) return;
     if (kind == 0x03) app_speech_write(tag, link_session(), pcm, len);
 }
 static void on_pair(const char *code, bool telegram) {
+    if (kubik_ota_active()) return;
     portENTER_CRITICAL(&s_pair_mux);
     snprintf(s_pair_rx, sizeof s_pair_rx, "%s", code);
     s_pair_rx_telegram = telegram;
@@ -529,6 +533,18 @@ static void config_agent_host(char *reply, size_t cap) {
         if (err == ESP_OK) app_post(EV_BOOT_LONG, 1, 0);
     }
 static void dispatch_config(cJSON *j, const char *command, char *reply, size_t cap) {
+    if (!strcmp(command, "ota-info")) { kubik_ota_info(reply, cap); return; }
+    if (kubik_ota_active() && strcmp(command, "info")) {
+        snprintf(reply, cap, "{\"ok\":false,\"error\":\"OTA maintenance\"}");
+        return;
+    }
+    // on_config is wired to the USB serial transport, not upstream WebSocket JSON.
+    if (!strcmp(command, "ota-key")) {
+        esp_err_t err = kubik_ota_provision_key(cJSON_GetStringValue(cJSON_GetObjectItem(j, "key")));
+        if (err == ESP_OK) snprintf(reply, cap, "{\"ok\":true}");
+        else snprintf(reply, cap, "{\"ok\":false,\"error\":\"%s\"}", esp_err_to_name(err));
+        return;
+    }
     if (!strcmp(command, "set")) config_set(j, reply, cap);
     else if (!strcmp(command, "sim")) config_sim(j, reply, cap);
     else if (!strcmp(command, "speech")) app_speech_diagnostics(reply, cap);
