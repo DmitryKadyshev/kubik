@@ -11,6 +11,7 @@ services:
     environment:
       KUBIK_MCP_TOKEN: ${KUBIK_MCP_TOKEN:?set a random MCP token}
       OPENAI_API_KEY: ${OPENAI_API_KEY:?set speech API key}
+      AGENT_API_KEY: ${AGENT_API_KEY:-}
       KUBIK_CONFIG: /config/gateway.json
     volumes:
       - ./gateway.json:/config/gateway.json:ro
