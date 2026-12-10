@@ -75,6 +75,10 @@ const FIRMWARE_VERSION = /^[\x21-\x7e]{1,32}$/;
 
 // Validation stays ordered for stable errors; each entry also defines the canonical output shape.
 const DEVICE_MESSAGE_PARSERS = new Map([
+  ...['mascot.ack','mascot.status','mascot.capabilities'].map(t => [t,{
+    checks: [[m => t !== 'mascot.ack' || (typeof m.id === 'string' && /^[A-Za-z0-9_-]{0,32}$/.test(m.id) && shortString(m.status,32)), 'invalid mascot acknowledgement']],
+    normalize: m => ({...m,t}),
+  }]),
   ['hello', {
     checks: [
       [(message) => message.v === PROTOCOL_VERSION, 'unsupported protocol version'],
