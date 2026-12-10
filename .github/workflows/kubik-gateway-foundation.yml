@@ -1,0 +1,30 @@
+name: Kubik Gateway Foundation
+on:
+  push:
+    branches: [feature/kubik-gateway-mcp]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gateway-foundation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd kubik-gateway
+          npm install --ignore-scripts --no-audit
+          npm audit --omit=dev --audit-level=high
+          cd ..
+          ln -s kubik-gateway/node_modules node_modules
+          npm --prefix kubik-gateway test
+      - run: docker build -f kubik-gateway/Dockerfile -t kubik-gateway:ci .
+      - run: docker run --rm --entrypoint node kubik-gateway:ci --check /app/kubik-gateway/src/main.js
