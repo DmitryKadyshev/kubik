@@ -1,6 +1,7 @@
 #include "app_lab.h"
 #include "app_status.h"
 #include "app_internal.h"
+#include "ota_engine.h"
 #include "app_game_probe.h"
 #include "muse_backend.h"
 
@@ -320,6 +321,7 @@ int app_tick_ms(void) {
 }
 
 void app_tick(void) {
+    if (kubik_ota_tick()) return;
     int64_t t = now_ms();
     if (tick_power_off(t)) return;
     tick_ui_timeouts(t);
