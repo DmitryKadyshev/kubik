@@ -4,6 +4,7 @@
 #include "app_internal.h"
 #include "app_nvs.h"
 #include "audio.h"
+#include "audio_sfx.h"
 #include "board.h"
 #include "character.h"
 #include "wifi.h"
@@ -337,7 +338,7 @@ static bool station_ip(void) {
 void kubik_ota_arm(void) {
     if (kubik_ota_active()) return;
     if (s_setup || s_power_off_at || s_pair_code[0] || s_talk != TALK_IDLE || s_srv != SS_IDLE ||
-        s_act_own || audio_stream_playing() || audio_mic_is_open() || app_voice_live_active() || app_wake_recording()) {
+        s_act_own || atomic_load(&s_gen) >= 0 || audio_stream_playing() || audio_mic_is_open() || app_voice_live_active() || app_wake_recording()) {
         ESP_LOGW(TAG, "OTA unavailable during active conversation"); return;
     }
     menu_close(false);
@@ -362,6 +363,7 @@ void kubik_ota_arm(void) {
     power_light_sleep_allow(false);
     wifi_set_doze(false);
     wifi_set_fast(true);
+    audio_sfx_quiet();
     audio_doze(true);
     uint8_t random[8];
     esp_fill_random(random, sizeof random);
