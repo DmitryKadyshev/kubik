@@ -1,6 +1,7 @@
 #include "app_lab.h"
 #include "app_status.h"
 #include "app_internal.h"
+#include "mascot_api.h"
 #include "app_game_probe.h"
 #include "muse_backend.h"
 
@@ -333,6 +334,7 @@ void app_tick(void) {
     if (!g_settings.toy_mode) tick_connection(t);
     tick_playback(t);
     tick_conversation(t);
+    mascot_api_tick();
     tick_sleep(t);
 }
 
