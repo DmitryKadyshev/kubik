@@ -14,6 +14,7 @@
 #include "event_journal.h"
 #include "device_status.h"
 #include "mascot_life.h"
+#include "mascot_overlay.h"
 
 typedef enum {
     EMO_NEUTRAL = 0,
@@ -219,6 +220,7 @@ typedef struct {
     character_t character;
     float mascot_scale, mascot_y; // eased layout, zero until first draw
     mascot_life_t life;
+    mascot_overlay_t mascot_overlay;
     bool mascot_skin; // full-screen face, retaining Tess firmware identity
     float tess_phase, tess_energy;  // only advanced for Tess
     float tess_position[TESS_N][3], tess_velocity[TESS_N][3];
