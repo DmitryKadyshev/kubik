@@ -1,0 +1,20 @@
+services:
+  kubik-gateway:
+    build:
+      context: ..
+      dockerfile: kubik-gateway/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "18790:18790/tcp"
+      - "18790:18790/udp"
+      - "127.0.0.1:8080:8080/tcp"
+    environment:
+      KUBIK_MCP_TOKEN: ${KUBIK_MCP_TOKEN:?set a random MCP token}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set speech API key}
+      KUBIK_CONFIG: /config/gateway.json
+    volumes:
+      - ./gateway.json:/config/gateway.json:ro
+      - ./data:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
