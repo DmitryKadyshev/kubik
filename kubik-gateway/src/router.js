@@ -2,7 +2,7 @@ import { readJsonBounded } from '../../openclaw-kubik/src/http-response.js';
 import { defineAdapter } from '../../openclaw-kubik/src/agent-sdk/define.js';
 
 // Operator-configured endpoint only; tool calls cannot change URLs or credentials.
-export function makeRouter({queue, agents={}, routes={}, defaultAgent='pull', env=process.env, fetchImpl=fetch}) {
+export function makeRouter({queue, agents={}, routes={}, defaultAgent='pull', env=process.env, fetchImpl=fetch,log=()=>{}}) {
   const running=new Set();
   return defineAdapter({
     id:'kubik-gateway',label:'Kubik Gateway',setup:[],
@@ -17,7 +17,8 @@ export function makeRouter({queue, agents={}, routes={}, defaultAgent='pull', en
     },
     async reply(turn){
       const id=turn.device.id, name=Object.hasOwn(routes,id)?routes[id]:defaultAgent;
-      if(name==='pull')return queue.dispatch(turn);
+      const started=performance.now();
+      if(name==='pull'){try{return await queue.dispatch(turn);}finally{log({event:'agent.pull',duration_ms:Math.round(performance.now()-started)});}}
       if(running.has(id))throw new Error('previous agent request still running');
       running.add(id);
       try{
@@ -32,7 +33,7 @@ export function makeRouter({queue, agents={}, routes={}, defaultAgent='pull', en
         const text=result?.choices?.[0]?.message?.content;
         if(typeof text!=='string'||!text.trim()||text.length>8192)throw new Error('invalid agent reply');
         return text;
-      }finally{running.delete(id);}
+      }finally{running.delete(id);log({event:'agent.http',duration_ms:Math.round(performance.now()-started)});}
     },
     async close(){queue.close();}
   });
