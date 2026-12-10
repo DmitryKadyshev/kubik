@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "ota_engine.h"
 #include "ui_text.h"
 #include "assets.h"
 #include "audio.h"
@@ -188,13 +189,13 @@ static face_mode_t update_scene(scene_t *scene, float elapsed, bool powered) {
     bool lab = app_lab_frame(scene, elapsed, powered);
     if (!lab) face_update(&g_face, elapsed);
     int64_t updated = esp_timer_get_time();
-    if (!lab && powered) face_draw(&g_face, scene);
+    if (!lab && powered && !kubik_ota_draw(scene)) face_draw(&g_face, scene);
     int64_t drawn = esp_timer_get_time();
     static tess_sounds_t sounds;  // (the display task's own: kept off its stack)
     take_sounds(&sounds, lab);
     face_mode_t mode = g_face.mode;
     xSemaphoreGive(g_face_mtx);
-    play_sounds(&sounds, lab);
+    if (!kubik_ota_active()) play_sounds(&sounds, lab);
     s_scene_cost.lock = locked - started; s_scene_cost.update = updated - locked;
     s_scene_cost.draw = drawn - updated; s_scene_cost.sounds = esp_timer_get_time() - drawn;
     return mode;
@@ -372,7 +373,7 @@ static void display_task(void *arg) {
             stats.present_sum += t1 - t_face;
             if (t1 - t_face > stats.present_max) stats.present_max = t1 - t_face;
         }
-        if (presented) { ++stats.presented; stats.modes |= 1u << frame_mode; }
+        if (presented) { kubik_ota_frame_presented(); ++stats.presented; stats.modes |= 1u << frame_mode; }
         account_frame(&stats, f, &rs, t_face - t0, powered ? t1 - t_face : 0, t1 - t0);
         report_presented_mode(presented, frame_mode, report_mode, &shown_mode);
         if (t1 - stats.start > 10000000 || frame_diagnostics_requested()) {
@@ -395,6 +396,7 @@ static void initialize_home_face(void) {
 void app_main(void) {
     frame_diagnostics_init();
     tls_mem_init();  // before anything uses mbedTLS
+    kubik_ota_boot_init();
     // The no-sleep lock is held before light sleep is enabled: USB must never see a sleep window at boot.
     ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "awake", &s_awake_lock));
     ESP_ERROR_CHECK(esp_pm_lock_acquire(s_awake_lock));
@@ -427,5 +429,6 @@ void app_main(void) {
     // Out of the box Kubik opens its setup network (an empty server means "find it on this network").
     if (!g_settings.toy_mode && (setup_requested || !g_settings.wifi_ssid[0]))
         app_post(EV_SETUP_START, g_settings.wifi_ssid[0] ? SETUP_BY_USER : SETUP_FIRST, 0);
+    kubik_ota_boot_main_ready();
     ESP_LOGI(TAG, "Kubik %s up, heap %u", g_device_id, (unsigned)esp_get_free_heap_size());
 }
