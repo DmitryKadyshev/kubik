@@ -22,7 +22,7 @@ export function registerTools(mcp,host,queue) {
   }
   tool('kubik_list_devices','List authenticated online Kubik devices',{},()=>host.server.onlineDevices);
   tool('kubik_get_status','Read online device identity and reported volume',{device},async a=>{
-    const s=await session(a.device);return {id:s.device.id,name:s.device.name,firmware:s.device.fw,volume:s.volume,online:true};
+    const s=await session(a.device);return {id:s.device.id,name:s.device.name,firmware:s.device.fw,volume:s.volume,online:true,mascotLast:s.mascotLast??null};
   });
   tool('kubik_animate','Send a temporary Mascot animation; requires compatible firmware',{
     device,id:id.optional(),emotion:z.enum(['neutral','happy','joy','love','sad','angry','surprised','confused','sleepy','thinking','wink','shy','proud','dizzy']).optional(),
