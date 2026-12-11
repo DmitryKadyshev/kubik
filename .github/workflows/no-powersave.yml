@@ -20,6 +20,16 @@ jobs:
         env:
           KUBIK_RENDER_TEST: mascot_layout
         run: python3 tools/test-render.py
+      - name: Test standalone MCP with sanitizers
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/esp-idf/export.sh"
+          python3 tools/test-standalone-mcp.py
+      - name: Build Plush regression
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/esp-idf/export.sh"
+          idf.py -C firmware -B "$PWD/firmware/build-plush" -DKUBIK_CHARACTER=PLUSH build
       - name: Build Tess and test flash package
         shell: bash
         run: |

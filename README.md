@@ -10,6 +10,11 @@ Kubik is a small Wi-Fi voice companion built on the Waveshare ESP32-C6-Touch-AMO
 
 Connect **OpenClaw** with the Kubik channel plugin; connect **Hermes Agent 0.22.2** with its [native gateway platform](docs/hermes.md). Custom agents can use the [adapter SDK](docs/agent-sdk.md). Provider credentials stay on the agent host.
 
+This fork's `feature/kubik-standalone-mcp` branch also develops an experimental
+on-device MCP endpoint. See [Standalone MCP P0](docs/standalone-mcp.md) for its
+current tools, limits and hardware checklist. Direct voice and MCP Events are
+not implemented yet.
+
 ## Download and update
 
 Download **kubik-kit-tess.zip** from the [latest release](https://github.com/pfrankov/kubik/releases/latest). Tess is the default; choose the Plush kit only for that character. Each kit includes the firmware, setup guide, installer and component license notices.

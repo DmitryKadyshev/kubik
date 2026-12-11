@@ -1,0 +1,102 @@
+# Standalone MCP: P0 development profile
+
+Branch: [feature/kubik-standalone-mcp](https://github.com/DmitryKadyshev/kubik/tree/feature/kubik-standalone-mcp).
+This is an experimental Tess firmware. Hardware acceptance remains with the owner.
+
+Kubik serves five local tools directly at `http://KUBIK_IP:8080/mcp`:
+`kubik_get_status`, `kubik_capabilities`, `kubik_animation_status`,
+`kubik_animate`, `kubik_cancel`. An animation is accepted into the existing
+four-entry Mascot queue; acceptance does not mean that it has been displayed.
+The Mascot skin must be enabled. Menus, voice and power state retain priority.
+Status queries and rejected requests do not wake the display.
+
+## Transport contract
+
+- Stateless Streamable HTTP, JSON responses; GET and DELETE return 405.
+- Supported versions: `2025-03-26`, `2025-06-18`, `2025-11-25`.
+  Initialize echoes a supported requested version, otherwise offers `2025-11-25`.
+  A client must stop if it cannot use the offered version.
+  Unsupported explicit `MCP-Protocol-Version` headers return 400.
+- Each POST requires `Content-Type: application/json`,
+  `Accept: application/json, text/event-stream`, and the owner Bearer token.
+- Origin-bearing requests, including an empty Origin, return 403. This profile
+  supports native clients; it does not enable cross-origin browser clients.
+- No HTTP sessions, SSE, OAuth discovery, Events, resources or task capability.
+  Initialize/initialized is the client lifecycle; no global client-initialized
+  flag is shared between independent clients.
+- Missing/wrong auth returns 401 before body parsing. Body limit: 2048 bytes;
+  JSON depth: eight containers. Body read deadline: three seconds, checked
+  between receives with a one-second socket timeout (a blocked receive may
+  add up to one second). Two sockets bound the connection count.
+- Reject malformed JSON, raw/escaped NUL, invalid UTF-8/surrogates, duplicate
+  decoded object keys, fractional/nonfinite/unsafe numeric IDs and batches.
+  The NUL restriction is deliberate because cJSON strings have no length.
+- Parse/structural errors use HTTP 400 and JSON-RPC -32700/-32600; unknown
+  methods and invalid tool arguments use -32601/-32602. Runtime tool failures
+  return `result.isError`. Notifications never invoke tools and receive an
+  empty 202 only for notification method names with object/absent params.
+- Animations have ASCII IDs of 1–32 bytes, text of at most 96 UTF-8 bytes,
+  integer duration 250–60000 ms, TTL 250–120000 ms, progress 0–100.
+  The tool list describes enums and rejects unknown properties.
+
+Plain HTTP exposes Bearer credentials to the local network. Use only a trusted
+isolated LAN for P0. HTTPS and a secure setup portal remain P2 work; do not
+expose this endpoint to the Internet.
+
+## Provision and smoke test
+
+Close the USB bridge/other serial-port owners before USB configuration.
+Use the existing USB bridge CLI to send an F_CONFIG command:
+`{"cmd":"standalone_mcp","enabled":true,"token":"<64 lowercase hex characters>"}`.
+Generate a fresh random 32-byte token locally; keep it private. After a successful
+reply, reboot. The saved token enables standalone and leaves legacy USB setup
+available; the legacy network link manager does not run. Disable with
+`{"cmd":"standalone_mcp","enabled":false}` followed by reboot.
+Wi-Fi profiles are preserved. No partition/OTA change is part of this work.
+
+```sh
+curl --fail-with-body http://KUBIK_IP:8080/mcp \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}'
+```
+
+Send `notifications/initialized` without an ID, then `tools/list` and tool calls.
+Use `kubik_animate` with `{"id":"smoke-1","emotion":"happy","duration_ms":1500}`;
+poll `kubik_animation_status`, then try cancel, overflow, and expiry while a menu
+is open. Reusing an active animation ID returns a tool error instead of replay.
+
+Hardware checklist (not yet verified):
+
+1. Compare cold boot heap/FPS before and after enabling MCP on the same board.
+   Record heap/current minimum/largest block and HTTP task stack minimum from
+   `kubik_get_status`; confirm no secrets in responses or logs.
+2. Verify missing/wrong token → 401, Origin → 403, wrong content type → 415,
+   unacceptable Accept → 406, oversized body → 413, malformed/duplicate JSON
+   → 400, invalid arguments → RPC error and no animation.
+3. Keep querying status with the screen automatically and manually dark;
+   verify Wi-Fi remains reachable and status does not wake the panel.
+   Confirm animations still obey current power/menu/voice priority.
+4. Disconnect/reconnect Wi-Fi; enter/exit setup; confirm endpoint closes/restarts
+   and does not replay a queued command merely because a socket reconnects.
+5. Run 100+ calls and a prolonged idle test, checking heap/stack/FPS, watchdogs,
+   socket recovery and rejected slow clients. A two-socket cap is not a complete
+   flood/rate-limit defense; resource behavior still needs measurement.
+6. Disable standalone/reboot and verify the legacy agent and USB setup work.
+
+## Automated checks and remaining gates
+
+After exporting ESP-IDF 5.5.1, run `python3 tools/test-standalone-mcp.py`.
+It compiles the production JSON/RPC/tool/auth helpers with the same cJSON as
+the firmware, ASan/UBSan and warnings as errors. Tests cover negotiation, tool
+dispatch/errors, malformed inputs, headers, and injected cJSON allocation
+failures. These core tests do not emulate the ESP HTTP server or physical I/O.
+The branch workflow builds Tess and Plush, checks the native Mascot layout,
+verifies/packages the Tess USB images, and emits SHA256SUMS plus commit ID.
+
+P0 is not complete until the SDK comparison PoC, actual MCP-client integration,
+HTTP-server lifecycle/load tests, Mascot scheduler regression tests and hardware
+checks have passed. See the [transport decision](architecture/standalone-mcp-transport.md).
+P1 is SD WAV spool, direct STT/TTS, voice ownership, claim/reply and audited MCP
+Events delivery. P2 is secure provisioning/HTTPS and product integration.
