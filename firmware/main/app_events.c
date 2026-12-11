@@ -1,6 +1,7 @@
 #include "app_lab.h"
 #include "app_journal.h"
 #include "app_internal.h"
+#include "standalone_mcp.h"
 #include "power_reaction.h"
 #include "tess.h"
 
@@ -96,7 +97,7 @@ static bool handle_control_event(const app_ev_t *e) {
         handle_boot_long(e);
         return true;
     case EV_SETUP_START:
-        if (!g_settings.toy_mode) setup_enter((setup_reason_t)e->a);
+        if (standalone_mcp_enabled() || !g_settings.toy_mode) setup_enter((setup_reason_t)e->a);
         return true;
     case EV_PWR_SHORT:
         handle_power_short();
