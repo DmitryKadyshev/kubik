@@ -5,6 +5,7 @@
 #include "app_journal.h"
 #include "app_game_probe.h"
 #include "app_internal.h"
+#include "standalone_mcp.h"
 #include "mascot_api.h"
 #include "setup_request.h"
 #include <stdio.h>
@@ -502,6 +503,7 @@ static void config_info(char *reply, size_t cap) {
     status_json_string(info, "language", g_settings.ui_lang ? "ru" : "en");
     status_json_integer(info, "personality",g_settings.personality);
     status_json_bool(info, "toy_mode", g_settings.toy_mode);
+    status_json_bool(info, "standalone_mcp", standalone_mcp_enabled());
     status_json_bool(info, "mascot_skin", KUBIK_CHARACTER == CHARACTER_TESS && g_settings.mascot_skin);
     status_json_bool(info, "usb_preferred", g_settings.usb_preferred);
     status_json_bool(info, "wifi_connected", wifi_sta_connected());
@@ -536,7 +538,8 @@ static void config_agent_host(char *reply, size_t cap) {
         if (err == ESP_OK) app_post(EV_BOOT_LONG, 1, 0);
     }
 static void dispatch_config(cJSON *j, const char *command, char *reply, size_t cap) {
-    if (!strncmp(command,"mascot.",7)) mascot_api_command(j,command,0,reply,cap);
+    if (!strcmp(command,"standalone_mcp")) standalone_mcp_config(j,reply,cap);
+    else if (!strncmp(command,"mascot.",7)) mascot_api_command(j,command,0,reply,cap);
     else if (!strcmp(command, "set")) config_set(j, reply, cap);
     else if (!strcmp(command, "sim")) config_sim(j, reply, cap);
     else if (!strcmp(command, "speech")) app_speech_diagnostics(reply, cap);
