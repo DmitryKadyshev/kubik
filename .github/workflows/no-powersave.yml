@@ -1,7 +1,7 @@
-name: Kubik Tess Mascot Face
+name: Kubik Tess Standalone MCP P0
 on:
   push:
-    branches: [feature/mascot-face]
+    branches: [feature/kubik-standalone-mcp]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,19 +25,20 @@ jobs:
         run: |
           source "$RUNNER_TEMP/esp-idf/export.sh"
           idf.py -C firmware -B "$PWD/firmware/build" -DKUBIK_CHARACTER=TESS build
+          idf.py -C firmware -B "$PWD/firmware/build" size
           python3 tools/test-package.py --character TESS
           python3 tools/package-firmware.py --character TESS
           mkdir -p dist/verified
           unzip -q dist/kubik-firmware-tess.zip -d dist/verified
           python3 dist/verified/flash-device.py --check
-          mv dist/kubik-firmware-tess.zip dist/kubik-firmware-tess-0.6.4-mascot-face.zip
+          mv dist/kubik-firmware-tess.zip dist/kubik-firmware-tess-0.6.4-standalone-mcp.zip
           git rev-parse HEAD > dist/build-commit.txt
-          sha256sum dist/kubik-firmware-tess-0.6.4-mascot-face.zip > dist/SHA256SUMS
+          sha256sum dist/kubik-firmware-tess-0.6.4-standalone-mcp.zip > dist/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: kubik-tess-0.6.4-mascot-face
+          name: kubik-tess-0.6.4-standalone-mcp
           path: |
-            dist/kubik-firmware-tess-0.6.4-mascot-face.zip
+            dist/kubik-firmware-tess-0.6.4-standalone-mcp.zip
             dist/build-commit.txt
             dist/SHA256SUMS
           if-no-files-found: error
