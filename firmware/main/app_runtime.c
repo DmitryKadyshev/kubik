@@ -1,6 +1,7 @@
 #include "app_lab.h"
 #include "app_status.h"
 #include "app_internal.h"
+#include "standalone_mcp.h"
 #include "mascot_api.h"
 #include "app_game_probe.h"
 #include "muse_backend.h"
@@ -325,13 +326,15 @@ void app_tick(void) {
     if (tick_power_off(t)) return;
     tick_ui_timeouts(t);
     app_guide_tick();
-    if (!g_settings.toy_mode) {
+    if (standalone_mcp_enabled()) {
+        standalone_mcp_tick();
+    } else if (!g_settings.toy_mode) {
         tick_network_power(t);
         if (tick_recovery()) return;
     }
     status_tick();
     tick_pickup_sound(t);
-    if (!g_settings.toy_mode) tick_connection(t);
+    if (!standalone_mcp_enabled() && !g_settings.toy_mode) tick_connection(t);
     tick_playback(t);
     tick_conversation(t);
     mascot_api_tick();
@@ -395,7 +398,7 @@ static bool show_offline(int64_t t) {
 
 static face_mode_t awake_face_mode(int64_t t) {
     if (power_is_asleep(s_power)) return MODE_SLEEP;
-    if (g_settings.toy_mode) return MODE_IDLE;
+    if (standalone_mcp_enabled() || g_settings.toy_mode) return MODE_IDLE;
     if (app_voice_live_active()) {
         if (speech_pose_active()) return MODE_SPEAKING;
         return audio_mic_is_open() ? MODE_LISTENING : MODE_THINKING;
