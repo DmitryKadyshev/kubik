@@ -1,4 +1,5 @@
 #include "mascot_api.h"
+#include "standalone_mcp.h"
 #include "app_internal.h"
 #include "audio.h"
 #include "esp_timer.h"
@@ -49,6 +50,7 @@ void mascot_api_tick(void){
     job_t event={0}; const char *status=NULL;int sound=0;
     bool busy=s_setup||s_menu||s_pair_code[0]||s_power_off_at||!power_is_active(s_power)||s_talk!=TALK_IDLE||s_srv!=SS_IDLE||s_act_own||s_gen>=0||audio_stream_playing()||audio_mic_is_open()||app_voice_live_active();
     xSemaphoreTake(lock,portMAX_DELAY);
+    if(count && standalone_mcp_enabled() && !busy && power_is_active(s_power)) wake(false);
     face_lock();
     busy=busy||!g_face.mascot_skin||g_face.dark||g_face.menu.k>.01f||g_face.card_n||g_face.power_reaction_t>0||g_face.rub_in.down||g_face.mode==MODE_BOOT||g_face.mode==MODE_SETUP;
     g_face.mascot_overlay.active=0;
