@@ -6,7 +6,28 @@ on:
 permissions:
   contents: read
 jobs:
+  mcp-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch the exact cJSON used by ESP-IDF 5.5.1
+        shell: bash
+        run: |
+          git init "$RUNNER_TEMP/cjson"
+          git -C "$RUNNER_TEMP/cjson" fetch --depth 1 https://github.com/DaveGamble/cJSON.git 8f2beb57ddad1f94bed899790b00f46df893ccac
+          git -C "$RUNNER_TEMP/cjson" checkout --detach FETCH_HEAD
+      - name: Test production MCP core with ASan and UBSan
+        env:
+          CJSON_DIR: ${{ runner.temp }}/cjson
+          MCP_SDK_DIR: ${{ runner.temp }}/mcp-sdk
+        run: |
+          npm install --prefix "$MCP_SDK_DIR" --ignore-scripts --no-audit --no-fund @modelcontextprotocol/sdk@1.25.3
+          python3 tools/test-standalone-mcp.py
   firmware:
+    needs: mcp-native
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -25,11 +46,6 @@ jobs:
         run: |
           source "$RUNNER_TEMP/esp-idf/export.sh"
           python3 tools/test-standalone-mcp.py
-      - name: Build Plush regression
-        shell: bash
-        run: |
-          source "$RUNNER_TEMP/esp-idf/export.sh"
-          idf.py -C firmware -B "$PWD/firmware/build-plush" -DKUBIK_CHARACTER=PLUSH build
       - name: Build Tess and test flash package
         shell: bash
         run: |

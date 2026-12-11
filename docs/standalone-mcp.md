@@ -1,13 +1,15 @@
 # Standalone MCP: P0 development profile
 
 Branch: [feature/kubik-standalone-mcp](https://github.com/DmitryKadyshev/kubik/tree/feature/kubik-standalone-mcp).
-This is an experimental Tess firmware. Hardware acceptance remains with the owner.
+This is experimental Tess firmware with our Mascot face in place of the tesseract.
+Plush is outside this branch's target and acceptance. Hardware acceptance remains with the owner.
 
 Kubik serves five local tools directly at `http://KUBIK_IP:8080/mcp`:
 `kubik_get_status`, `kubik_capabilities`, `kubik_animation_status`,
 `kubik_animate`, `kubik_cancel`. An animation is accepted into the existing
 four-entry Mascot queue; acceptance does not mean that it has been displayed.
-The Mascot skin must be enabled. Menus, voice and power state retain priority.
+Standalone always uses the Mascot face, including when an older saved preference
+selected the tesseract. Menus, voice and power state retain priority.
 Status queries and rejected requests do not wake the display.
 
 ## Transport contract
@@ -92,7 +94,7 @@ It compiles the production JSON/RPC/tool/auth helpers with the same cJSON as
 the firmware, ASan/UBSan and warnings as errors. Tests cover negotiation, tool
 dispatch/errors, malformed inputs, headers, and injected cJSON allocation
 failures. These core tests do not emulate the ESP HTTP server or physical I/O.
-The branch workflow builds Tess and Plush, checks the native Mascot layout,
+The branch workflow builds Tess with the Mascot face, checks the native Mascot layout,
 verifies/packages the Tess USB images, and emits SHA256SUMS plus commit ID.
 
 P0 is not complete until the SDK comparison PoC, actual MCP-client integration,

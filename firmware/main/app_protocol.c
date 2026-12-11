@@ -198,6 +198,10 @@ static void config_set_values(cJSON *j, char *reply, size_t cap) {
         return;
     }
     cJSON *skin = cJSON_GetObjectItem(j, "mascot_skin");
+    if (skin && standalone_mcp_enabled() && !cJSON_IsTrue(skin)) {
+        snprintf(reply, cap, "{\"ok\":false,\"error\":\"standalone MCP requires the Tess Mascot face\"}");
+        return;
+    }
     if (skin && (!cJSON_IsBool(skin) || KUBIK_CHARACTER != CHARACTER_TESS)) {
         snprintf(reply, cap, "{\"ok\":false,\"error\":\"mascot_skin requires Tess and boolean\"}");
         return;

@@ -8,9 +8,18 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def native_source(temporary, source, fixture, marker):
+    production = (ROOT / f"firmware/main/{source}.c").read_text()
+    production = "\n".join(line for line in production.splitlines() if not line.startswith("#include"))
+    template = (ROOT / f"firmware/sim/{fixture}.c").read_text()
+    target = Path(temporary) / f"{fixture}.c"
+    target.write_text(template.replace(marker, production))
+    return str(target)
+
+
 def main():
-    idf = Path(os.environ["IDF_PATH"])
-    json = idf / "components/json/cJSON"
+    idf = Path(os.environ.get("IDF_PATH", "."))
+    json = Path(os.environ.get("CJSON_DIR", idf / "components/json/cJSON"))
     with tempfile.TemporaryDirectory(prefix="kubik-mcp-") as temporary:
         exe = str(Path(temporary) / "mcp-test")
         flags = [os.environ.get("CC", "cc"), "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
@@ -20,6 +29,16 @@ def main():
                    "firmware/main/mcp_tools.c", "firmware/main/mcp_http.c", str(json / "cJSON.c")]
         subprocess.run([*flags, *sources, "-lm", "-o", exe], cwd=ROOT, check=True)
         subprocess.run([exe], cwd=ROOT, check=True)
+        http_exe = str(Path(temporary) / "mcp-http-test")
+        sources[0] = native_source(temporary, "standalone_mcp", "mcp_http_test", "/* PRODUCTION_STANDALONE_MCP */")
+        subprocess.run([*flags, *sources, "-lm", "-o", http_exe], cwd=ROOT, check=True)
+        subprocess.run([http_exe], cwd=ROOT, check=True)
+        if os.environ.get("MCP_SDK_DIR"):
+            subprocess.run(["python3", "tools/test-mcp-sdk.py", http_exe], cwd=ROOT, check=True)
+        scheduler = native_source(temporary, "mascot_api", "mascot_api_test", "/* PRODUCTION_MASCOT_API */")
+        scheduler_exe = str(Path(temporary) / "mascot-api-test")
+        subprocess.run([*flags, scheduler, str(json / "cJSON.c"), "-lm", "-o", scheduler_exe], cwd=ROOT, check=True)
+        subprocess.run([scheduler_exe], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

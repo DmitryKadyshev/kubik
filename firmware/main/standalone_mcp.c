@@ -36,6 +36,8 @@ void standalone_mcp_load(void) {
         nvs_close(n);
     }
     app_nvs_unlock();
+    // Standalone targets the modified Tess face, including older NVS profiles.
+    if (enabled) g_settings.mascot_skin = true;
 }
 
 void standalone_mcp_config(cJSON *j, char *reply, size_t cap) {
