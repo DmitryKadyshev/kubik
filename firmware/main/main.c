@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "standalone_mcp.h"
 #include "ui_text.h"
 #include "assets.h"
 #include "audio.h"
@@ -401,13 +402,14 @@ void app_main(void) {
     const esp_pm_config_t power = {.max_freq_mhz = 160, .min_freq_mhz = CONFIG_XTAL_FREQ, .light_sleep_enable = true};
     ESP_ERROR_CHECK(esp_pm_configure(&power));
     settings_load();
+    standalone_mcp_load();
     ui_set_language((ui_language_t)g_settings.ui_lang);
     muse_state_t muse = muse_store_state();
     // Pairing is the only Bluetooth lifetime; changing agents/pairing restarts.
-    if (muse != MUSE_PAIRING) ESP_ERROR_CHECK(esp_bt_mem_release(ESP_BT_MODE_BLE));
+    if (standalone_mcp_enabled() || muse != MUSE_PAIRING) ESP_ERROR_CHECK(esp_bt_mem_release(ESP_BT_MODE_BLE));
     board_init();
     bool setup_requested = settings_take_provisioning();  // one-shot flag from older firmware
-    if (!g_settings.toy_mode && muse != MUSE_PAIRING) wifi_start_sta();
+    if (standalone_mcp_enabled() || (!g_settings.toy_mode && muse != MUSE_PAIRING)) wifi_start_sta();
     g_face_mtx = xSemaphoreCreateMutex();
     ESP_ERROR_CHECK(assets_init() ? ESP_OK : ESP_FAIL);
     if (KUBIK_CHARACTER == CHARACTER_PLUSH) {
@@ -425,7 +427,7 @@ void app_main(void) {
     audio_sfx(SFX_BOOT);
     app_start();
     // Out of the box Kubik opens its setup network (an empty server means "find it on this network").
-    if (!g_settings.toy_mode && (setup_requested || !g_settings.wifi_ssid[0]))
+    if ((standalone_mcp_enabled() || !g_settings.toy_mode) && (setup_requested || !g_settings.wifi_ssid[0]))
         app_post(EV_SETUP_START, g_settings.wifi_ssid[0] ? SETUP_BY_USER : SETUP_FIRST, 0);
     ESP_LOGI(TAG, "Kubik %s up, heap %u", g_device_id, (unsigned)esp_get_free_heap_size());
 }
