@@ -40,6 +40,27 @@ typedef enum {
     LINK_PAIRING,    // waiting for the owner to approve the pairing code
     LINK_KEY_CHANGED,  // LAN mode: the server's TLS key is not the pinned one
 } link_problem_t;
+#ifdef KUBIK_MCP_ONLY
+// Shared UI and audio paths have no remote session in the standalone image.
+static inline uint32_t link_session(void) { return 0; }
+static inline bool link_send_json(const char *json) { (void)json; return false; }
+static inline bool link_send_json_in_session(const char *json, uint32_t session) {
+    (void)json; (void)session; return false;
+}
+static inline bool link_send_mic_in_session(uint8_t tag, const int16_t *pcm, size_t len,
+                                            uint32_t session, const uint8_t *ima) {
+    (void)tag; (void)pcm; (void)len; (void)session; (void)ima; return false;
+}
+static inline bool link_send_duplex_in_session(uint8_t turn, const uint8_t *ima, uint32_t session) {
+    (void)turn; (void)ima; (void)session; return false;
+}
+static inline const char *link_via(void) { return "none"; }
+static inline link_problem_t link_last_problem(void) { return LINK_OK; }
+static inline void link_set_wifi_allowed(bool allowed) { (void)allowed; }
+static inline bool link_wifi_stopped(void) { return true; }
+static inline void link_pause_wifi(uint32_t ms) { (void)ms; }
+static inline void link_set_usb_preferred(bool preferred) { (void)preferred; }
+#else
 link_problem_t link_last_problem(void);
 
 void link_init(const link_handlers_t *h);
@@ -56,3 +77,7 @@ uint32_t link_session(void);
 bool link_send_json_in_session(const char *json, uint32_t session);
 bool link_send_mic_in_session(uint8_t tag, const int16_t *pcm, size_t len, uint32_t session, const uint8_t *ima);
 bool link_usb_host_present(void);
+#endif
+#ifdef KUBIK_MCP_ONLY
+bool link_usb_host_present(void);
+#endif

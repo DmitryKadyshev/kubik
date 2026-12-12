@@ -134,6 +134,6 @@ void app_tick(void);
 int app_tick_ms(void);
 bool app_games_available(void);
 bool app_games_flush_safe(void);
-void app_protocol_handlers(link_handlers_t *handlers);
+void app_usb_config(const char *json, size_t len, char *reply, size_t cap);
 
 extern const char *const app_activity_names[ACT_COUNT];

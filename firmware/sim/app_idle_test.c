@@ -4,12 +4,16 @@
 #include "app_state.h"
 
 static bool live, stream, s_setup, s_menu;
-static struct { int card_n, cron_running; float t, cron_due; } g_face;
+static struct { int card_n, cron_running; float t, cron_due; bool usb_power; } g_face;
 typedef struct { int a, b; } app_ev_t;
 #define ESP_LOGI(...) ((void)0)
 static void face_lock(void) {}
 static void face_unlock(void) {}
 static int s_act_own, s_gen = -1;
+enum { DISPLAY_AUTO, DISPLAY_ALWAYS, DISPLAY_DESKTOP };
+static struct { int display_mode, display_timeout; } g_settings = { DISPLAY_AUTO, SLEEP_MS / 1000 };
+static bool s_online, s_act_other, s_pmic_charging;
+static bool link_usb_host_present(void) { return false; }
 static char s_pair_code[17];
 static talk_state_t s_talk;
 static power_state_t s_power;

@@ -321,7 +321,7 @@ static esp_err_t mutate_network(connection_record_t *record, const void *opaque)
     const network_context_t *context = opaque;
     int active;
     esp_err_t err = upsert_network(&record->networks, context->ssid, context->password, &active);
-    if (err != ESP_OK) return err;
+    if (err != ESP_OK || !context->url) return err;
     snprintf(record->networks.url, sizeof record->networks.url, "%s", context->url);
     record->flags &= ~CONNECTION_RECORD_PIN_SET;
     memset(record->server_pin, 0, sizeof record->server_pin);
@@ -331,7 +331,7 @@ static esp_err_t mutate_network(connection_record_t *record, const void *opaque)
 esp_err_t connection_store_save_network(connection_record_t *record,
                                          const char *ssid, const char *password, const char *url) {
     if (!ssid || !ssid[0] || strlen(ssid) > 32 || !password || strlen(password) > 64 ||
-        !connection_store_server_valid(url)) return ESP_ERR_INVALID_ARG;
+        (url && !connection_store_server_valid(url))) return ESP_ERR_INVALID_ARG;
     network_context_t context = {ssid, password, url};
     connection_publish_t publish = CONNECTION_PUBLISH_RECORD;
     return update(record, mutate_network, &context, &publish);

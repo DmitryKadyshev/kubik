@@ -2,8 +2,8 @@
 
 Date: 2026-12-11. Status: provisional; comparative device PoC still required.
 
-Target: Tess with the modified Mascot face, replacing the tesseract. Plush is
-outside the target and is not built by this branch workflow.
+The branch workflow builds Tess with the modified Mascot face in place of the
+tesseract. Plush is deprecated for Standalone MCP.
 
 Retain the compact JSON-only transport while repairing P0. Separate portable
 wire validation, RPC dispatch, schemas and HTTP header/auth helpers from the

@@ -4,13 +4,13 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-
 #include "character.h"
 #include "app_mailbox.h"
 #include "esp_err.h"
 
 /* PRODUCTION_EVENTS */
-
+static void handle_power_reaction(int event) { (void)event; }
+static void device_input(const app_ev_t *event) { (void)event; }
 #define TAG "app-post-test"
 #define OUTAGE_MS 30000
 #define ESP_LOGI(...) ((void)0)

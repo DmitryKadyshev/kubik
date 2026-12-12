@@ -11,9 +11,12 @@ async function fixture(t, config = async c => ({ok:true, ...c})) {
   return (path='/',options={})=> options.headers?.Host ? new Promise(resolve=>{http.get({hostname:'127.0.0.1',port,path,headers:options.headers},res=>{res.resume();resolve({status:res.statusCode})})}) : fetch(`http://127.0.0.1:${port}${path}`,options);
 }
 const post = body => ({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-test('serves local setup with key pairing and no token form',async t=>{
+test('serves local setup with key pairing and a separate read-only MCP token',async t=>{
   const get=await fixture(t);const res=await get();assert.equal(res.status,200);
-  const html=await res.text();assert.match(html,/<html lang="en">/);assert.doesNotMatch(html,/[А-Яа-яЁё]/);assert.match(html,/cmd: 'set', url/);assert.doesNotMatch(html,/id="token"|command\.token|ESP BLE Provisioning/);
+  const html=await res.text();assert.match(html,/<html lang="en">/);assert.doesNotMatch(html,/[А-Яа-яЁё]/);assert.match(html,/cmd: 'set', url/);assert.doesNotMatch(html,/id="token"|ESP BLE Provisioning/);
+  assert.doesNotMatch(html.match(/<form id="settings">[\s\S]*?<\/form>/)[0], /\btoken\b/i);
+  assert.doesNotMatch(html.split("$('settings').onsubmit")[1], /command\.token/);
+  assert.match(html, /<input id="mcp-token" type="text" readonly/);
   assert.match(html,/Date.now\(\) \+ 30000/);assert.match(res.headers.get('content-security-policy'),/frame-ancestors 'none'/);
   assert.equal((await get('/config',post({cmd:'info'}))).status,200);
   assert.match(await (await get('/tess.js')).text(), /getContext/);

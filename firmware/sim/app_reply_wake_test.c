@@ -18,6 +18,13 @@ static bool s_text_notify;
 static face_t g_face;
 static int wakes, cards;
 static power_state_t s_power;
+enum { DISPLAY_AUTO };
+static struct { int display_mode; } g_settings;
+static void power_fire(power_event_t event, bool sound) {
+    assert(!sound);
+    power_step_t step = power_step(s_power, event);
+    if (step.legal) { s_power = step.next; wakes++; }
+}
 static int64_t now_ms(void) { return 1000; }
 static uint32_t link_session(void) { return 1; }
 static void wake(bool sound) {

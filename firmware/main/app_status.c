@@ -1,25 +1,21 @@
+#include "standalone_mcp.h"
 #include "app_status.h"
 #include "app_internal.h"
 #include "app_lab.h"
 #include "wifi.h"
-#include "muse_backend.h"
-#include "muse_noise.h"
 #include "version.h"
 #include <stdio.h>
 #include <string.h>
 
 static void snapshot(device_status_t *status) {
     wifi_status(status);
-    status->agent = s_online;
+    status->agent = standalone_mcp_listening() && status->connected;
     snprintf(status->name, sizeof status->name, "%s", g_settings.name);
     snprintf(status->firmware, sizeof status->firmware, "%s", KUBIK_FW_VERSION);
-    snprintf(status->route, sizeof status->route, "%s", link_via());
-    snprintf(status->url, sizeof status->url, "%s", muse_backend_selected() ? muse_noise_endpoint() : g_settings.server_url);
-    if (!muse_backend_selected() && !strcmp(status->route, "wifi"))
-        link_endpoint(status->url, sizeof status->url);
-    // Provider secrets are never part of the status screen.
-    char *query = strpbrk(status->url, "?#");
-    if (query) *query = 0;
+    if (status->agent) {
+        snprintf(status->route, sizeof status->route, "wifi");
+        snprintf(status->url, sizeof status->url, "http://%s:8080/mcp", status->ip);
+    }
 }
 void app_status_refresh(void) {
     static int64_t next;

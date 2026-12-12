@@ -1,3 +1,4 @@
+#include "voice_local.h"
 #include "app_internal.h"
 
 #include <stdio.h>
@@ -6,12 +7,10 @@
 #include "board.h"
 #include "esp_log.h"
 #include "esp_random.h"
-#include "link_poke.h"
 #include "freertos/task.h"
 #include "ui_text.h"
 #include "wifi.h"
 #include "tls_mem.h"
-#include "muse_pair.h"
 #include "tess.h"
 
 static const char *TAG = "app";
@@ -44,7 +43,6 @@ void ptt_down(void) {
     s_last_touch_or_key = now_ms();
     wake(false);
     if (g_settings.toy_mode) { face_emo(EMO_HAPPY,1.5f); audio_sfx(SFX_TAP); s_ignore_up=true; return; }
-    if (muse_pair_key()) { s_ignore_up = true; return; }
     if (app_voice_live_active()) { s_ignore_up = true; app_voice_live_stop(true); return; }
     if (s_setup || s_pair_code[0]) {  // no talking during setup: the screen says what to do
         audio_sfx(SFX_TAP);
@@ -60,10 +58,10 @@ void ptt_down(void) {
     face_card(&g_face, NULL);  // talking again: the old card goes
     if (!s_online) tess_games_end_sky(&g_face);
     face_unlock();
+    if (voice_key(true)) return;
     if (!s_online) {
-        audio_sfx(SFX_ERROR);
-        offline_bubble(4.f);
-        face_emo(EMO_SAD, 2.5f);
+        audio_sfx(SFX_TAP);
+        face_emo(EMO_HAPPY, 1.5f);
         return;
     }
     if (!app_agent_mic_allowed()) {
@@ -101,6 +99,7 @@ void ptt_down(void) {
 }
 
 void ptt_up(void) {
+    if (voice_key(false)) return;
     s_last_touch_or_key = now_ms();
     if (s_ignore_up) {
         s_ignore_up = false;
@@ -136,6 +135,7 @@ static void touch_tap(const app_ev_t *e) {
     tess_games_set_available(&g_face, app_games_available());
     face_unlock();
     if (app_voice_live_active()) { app_voice_live_stop(true); return; }
+    if (voice_finish()) return;
     if (s_talk == TALK_LATCHED) {
         finish_turn(TE_TAP);
         return;
@@ -164,7 +164,6 @@ static void touch_tap(const app_ev_t *e) {
     face_unlock();
     if (playing) return;
     audio_sfx((esp_random() & 3) == 0 ? SFX_GIGGLE : SFX_TAP);
-    if (s_online) link_poke(POKE_TAP);
 }
 
 static void touch_pet(const app_ev_t *e) {
@@ -172,14 +171,12 @@ static void touch_pet(const app_ev_t *e) {
     wake(false);
     face_ev(FEV_PET, e->a, e->b);
     audio_sfx(SFX_PET);
-    if (s_online) link_poke(POKE_PET);
 }
 
 static void touch_shake(void) {
     wake(false);
     face_ev(FEV_SHAKE, 0, 0);
     audio_sfx(SFX_DIZZY);
-    if (s_online) link_poke(POKE_SHAKE);
 }
 
 static void touch_pickup(const app_ev_t *e) {
@@ -189,7 +186,6 @@ static void touch_pickup(const app_ev_t *e) {
         face_ev(FEV_PICKUP, 1, 0);
         audio_sfx(SFX_SURPRISE);
         s_pickup_sfx_at = now_ms() + 850;
-        if (s_online) link_poke(POKE_PICKUP);
         return;
     }
     wake(true);

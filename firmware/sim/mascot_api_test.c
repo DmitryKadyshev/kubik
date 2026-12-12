@@ -47,6 +47,7 @@ static void wake(bool sound) { (void)sound; assert(!face_locked); }
 static void disp_wake(void) { assert(!face_locked && !locked); }
 static void audio_sfx(int sound) { (void)sound; assert(!face_locked && !locked); sound_count++; }
 
+static void agent_overlay(mascot_overlay_t *o,bool playing) { (void)o; (void)playing; }
 /* PRODUCTION_MASCOT_API */
 
 static char reply[512];

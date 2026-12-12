@@ -343,10 +343,19 @@ static bool menu_tap_agent(int row) {
     }
     if (row == MENU_GUIDE) { app_guide_start(); return true; }
     if (row != MENU_AGENT) return false;
+#ifdef KUBIK_MCP_ONLY
+    app_status_open();
+    face_lock();
+    g_face.status.page = 2;
+    face_unlock();
+    audio_sfx(SFX_PAGE);
+    disp_wake();
+#else
     face_lock(); agent_menu_show(&g_face.agent, s_online); face_unlock();
     audio_sfx(SFX_PAGE);
     menu_sync();
     if (s_online) request_agent_options(0);
+#endif
     return true;
 }
 

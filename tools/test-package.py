@@ -62,13 +62,14 @@ def check_network_memory_profile():
         'CONFIG_LWIP_L2_TO_L3_COPY': 1, 'CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM': 4,
         'CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM': 4, 'CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER': 1,
         'CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM': 4,
-        'CONFIG_ESP_WS_CLIENT_ENABLE_DYNAMIC_BUFFER': 1, 'CONFIG_ESP_WS_CLIENT_SEPARATE_TX_LOCK': 1,
     }
     for key, value in expected.items():
         assert config.get(key) == str(value), f'{CHARACTER}: unexpected generated {key}'
     for direction in ('RX', 'TX'):
         key = f'CONFIG_ESP_WIFI_AMPDU_{direction}_ENABLED'
         assert key not in config, f'{CHARACTER}: unexpected Wi-Fi aggregation'
+    assert 'CONFIG_BT_ENABLED' not in config
+    assert not any(key.startswith('CONFIG_ESP_WS_CLIENT_') for key in config)
 
 
 
@@ -243,10 +244,12 @@ def check_freshness():
     wake_header = ROOT / 'firmware/main/wake_probability.h'
     selected_sources = (
         ROOT / 'firmware/main/main.c',
-        ROOT / 'firmware/main/muse_noise.cc',
-        ROOT / 'firmware/main/muse_chat_helpers.c',
-        ROOT / 'firmware/components/muse_pairing/link_pairing.c',
+        ROOT / 'firmware/main/standalone_mcp.c',
+        ROOT / 'firmware/main/mcp_rpc.c',
+        ROOT / 'firmware/main/link_usb.c',
     )
+    removed = {'link.c', 'link_ws.c', 'link_tls.c', 'link_pin.c', 'link_discover.c', 'muse_backend.c'}
+    assert not removed & {path.name for path in inputs}
     assert (wake in inputs) == (CHARACTER == 'TESS')
     assert (wake_header in inputs) == (CHARACTER == 'TESS')
     assert all(path in inputs for path in selected_sources), [path for path in selected_sources if path not in inputs]
@@ -347,6 +350,13 @@ def check_character_symbols():
     nm = re.search(r'^CMAKE_NM:FILEPATH=(.+)$', cache, re.M).group(1)
     symbols = {line.split()[0] for line in subprocess.check_output(
         [nm, '--defined-only', '--format=posix', str(BUILD / 'kubik.elf')], text=True).splitlines() if line.strip()}
+    assert {'standalone_mcp_tick', 'mcp_rpc_process', 'app_usb_config', 'agent_command', 'agent_input'} <= symbols
+    image = (BUILD / 'kubik.bin').read_bytes()
+    assert b'/probe/audio/' not in image and b'local-probe' not in image
+    assert not any(name.startswith(('link_ws_', 'esp_websocket_client_', 'muse_backend_', 'devkey_'))
+                   or name == 'link_init' for name in symbols)
+    # Native HTTPS TTS needs a full RX record even after the playback ring grows.
+    assert {'tls_calloc', 'tls_free', 'tls_mem_speech', 'audio_tts_begin'} <= symbols
     check_wake_workspace(symbols)
     tess = {'tess_draw', 'tess_update', 'tess_sound_mix', 'tess_reset', 'app_wake_init', 'app_wake_listening'}
     plush = {'face_plush_draw', 'body_update', 'assets_pcm'}

@@ -8,6 +8,7 @@ if(KUBIK_CHARACTER STREQUAL "PLUSH")
     set(SDKCONFIG "${PLUSH_CONFIG}" CACHE FILEPATH "Selected IDF configuration" FORCE)
 endif()
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+idf_build_set_property(MINIMAL_BUILD ON)
 project(kubik)
 
 # `idf.py flash` builds only the flash target's own dependencies: make it repack the assets too.

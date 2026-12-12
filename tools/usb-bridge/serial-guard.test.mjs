@@ -40,6 +40,16 @@ test('a port whose lines cannot be set low is closed and refused, not used', asy
   }
 });
 
+test('Linux CDC ACM can carry data without modem control', { skip: process.platform !== 'linux' }, async () => {
+  class AcmPort extends FakePort {
+    set(_lines, callback) { callback(new Error('Error: Operation not supported, cannot set')); }
+  }
+  const port = await openQuietly('/dev/ttyACM0', AcmPort);
+  assert.deepEqual(port.calls, ['open']);
+  await assert.rejects(openQuietly('/dev/ttyUSB0', AcmPort), /Operation not supported/);
+  assert.deepEqual(FakePort.made.at(-1).calls, ['open', 'close']);
+});
+
 test('flashing tools are told from other processes by what they run', () => {
   assert.equal(flashToolName('python3 -m esptool --chip esp32c6 --port /dev/cu.usbmodem101 write_flash'), 'esptool');
   assert.equal(flashToolName('/Users/me/.espressif/python_env/bin/python /Users/me/esp/esp-idf/components/esptool_py/esptool/esptool.py -p x'), 'esptool.py');

@@ -107,12 +107,17 @@ static void mascot_power_draw(face_t *f,scene_t *s) {
     }
 }
 
+static bool show_overlay(const face_t *f) {
+    bool visible=f->mode==MODE_IDLE || f->mode==MODE_OFFLINE || f->mode==MODE_SPEAKING;
+    return f->mascot_overlay.active && visible && !f->rub_in.down && !f->card_n;
+}
+
 void face_mascot_draw(face_t *f, scene_t *s) {
     const float *v=f->cur.v;
     const mascot_overlay_t *o=&f->mascot_overlay;
-    bool external=o->active && (f->mode==MODE_IDLE || f->mode==MODE_OFFLINE) && !f->rub_in.down && !f->card_n;
+    bool external=show_overlay(f);
     emotion_t emotion=external && o->emotion>=0?(emotion_t)o->emotion:f->emotion;
-    const bool sleep=f->mode==MODE_SLEEP || emotion==EMO_SLEEPY;
+    const bool sleep=f->mode==MODE_SLEEP || (emotion==EMO_SLEEPY && f->mode!=MODE_SPEAKING);
     const bool thinking=f->mode==MODE_THINKING || emotion==EMO_THINKING;
     const bool listening=f->mode==MODE_LISTENING;
     const bool speaking=f->mode==MODE_SPEAKING;
@@ -247,7 +252,7 @@ void face_mascot_draw(face_t *f, scene_t *s) {
     float talk=clampf(f->talk_open,0,1);
     float mouth=clampf(speaking?talk:v[P_MOPEN],0,1);
     float round=clampf(v[P_MO],0,1);
-    if(baseline) { mouth=0; round=0; }
+    if(baseline && !speaking) { mouth=0; round=0; }
     if(living) { mouth=fmaxf(mouth,life_mouth); round=fmaxf(round,life_round); }
     if(sleep) {mouth=0;round=.28f+.14f*sinf(f->t*2);}
     if(listening) round=.18f+.36f*f->listen_lvl;

@@ -26,14 +26,14 @@ if(KUBIK_CHARACTER STREQUAL "TESS")
     set(WAKE_REQUIRES espressif__esp-tflite-micro esphome__esp-micro-speech-features espressif__esp-sr)
 endif()
 idf_component_register(
-    SRCS standalone_mcp.c mcp_json.c mcp_rpc.c mcp_tools.c mcp_http.c mascot_api.c frame_diagnostics.c status_json.c app_game_probe.c input_probe.c app_status.c app_nvs.c connection_record.c connection_store.c event_journal.c event_journal_draw.c app_journal.c screen_lab.c screen_lab_draw.c screen_lab_fixture.c screen_lab_events.c app_lab.c ${WAKE_SRCS} wake_resample.c auto_voice.c lift.c main.c present.c frame_store.c devkey.c board.c canvas.c render.c render_dots.c render_glass.c render_output.c render_pipeline.c render_raster.c render_scene.c render_text.c face.c face_mascot.c face_mascot_layout.c face_params.c face_body.c face_card.c face_update.c face_setup.c face_menu.c face_status.c ui_kit.c face_agent.c agent_menu.c agent_protocol.c face_plush.c face_rub.c tess_geometry.c tess_growth.c tess_games.c   tess_gather.c tess_sky.c tess_sky_stream.c tess_sky_compose.c tess_sky_plan.c tess_sky_melody.c tess_sky_touch.c tess_sky_summon.c tess_sky_sound.c tess_sky_draw.c tess_play_shape.c tess_stretch.c tess_temper.c tess_motion.c tess_rub.c rub.c tess_mood.c mood.c tess_feel.c tess_gaze.c tess_play.c tess_touch.c tess_scatter.c tess_fall.c tess_draw.c sprite.c assets.c audio.c audio_board.c audio_output_profile.c audio_levels.c audio_signal.c audio_mic_io.c mic_capture.c mic_capture_task.c mic_delivery.c ima_adpcm.c audio_sfx.c tess_sound.c tess_sound_compose.c tess_sound_body.c tess_sound_sky.c tess_sound_rules.c heap_probe.c link.c link_mic.c link_tcp.c link_tls.c link_usb.c link_ws.c link_poke.c link_pin.c link_discover.c link_hello.c tls_mem.c wifi.c setup.c setup_dns.c qr.c font.c font_data.c ui_text.c settings.c input.c input_rub.c viewpoint.c app.c app_protocol.c app_models.c app_menu.c app_guide.c app_control.c app_voice.c app_events.c app_runtime.c app_state.c app_mailbox.c app_speech.c power_network.c
+    SRCS agent_io.c device_push.c voice_local.c voice_config.c voice_http.c device_speech.c device_api.c standalone_mcp.c mcp_json.c mcp_rpc.c mcp_tools.c mcp_http.c mascot_api.c frame_diagnostics.c status_json.c app_game_probe.c input_probe.c app_status.c app_nvs.c connection_record.c connection_store.c event_journal.c event_journal_draw.c app_journal.c screen_lab.c screen_lab_draw.c screen_lab_fixture.c screen_lab_events.c app_lab.c ${WAKE_SRCS} wake_resample.c auto_voice.c lift.c main.c present.c frame_store.c board.c canvas.c render.c render_dots.c render_glass.c render_output.c render_pipeline.c render_raster.c render_scene.c render_text.c face.c face_mascot.c face_mascot_layout.c face_params.c face_body.c face_card.c face_update.c face_setup.c face_menu.c face_status.c ui_kit.c face_agent.c agent_menu.c agent_protocol.c face_plush.c face_rub.c tess_geometry.c tess_growth.c tess_games.c   tess_gather.c tess_sky.c tess_sky_stream.c tess_sky_compose.c tess_sky_plan.c tess_sky_melody.c tess_sky_touch.c tess_sky_summon.c tess_sky_sound.c tess_sky_draw.c tess_play_shape.c tess_stretch.c tess_temper.c tess_motion.c tess_rub.c rub.c tess_mood.c mood.c tess_feel.c tess_gaze.c tess_play.c tess_touch.c tess_scatter.c tess_fall.c tess_draw.c sprite.c assets.c audio.c audio_board.c audio_output_profile.c audio_levels.c audio_signal.c audio_mic_io.c mic_capture.c mic_capture_task.c mic_delivery.c ima_adpcm.c audio_sfx.c tess_sound.c tess_sound_compose.c tess_sound_body.c tess_sound_sky.c tess_sound_rules.c heap_probe.c link_mic.c link_usb.c tls_mem.c wifi.c setup.c setup_dns.c qr.c font.c font_data.c ui_text.c settings.c input.c input_rub.c viewpoint.c app.c app_protocol.c app_menu.c app_guide.c app_control.c app_voice.c app_events.c app_runtime.c app_state.c app_mailbox.c app_speech.c
     INCLUDE_DIRS "."
     PRIV_REQUIRES ${WAKE_REQUIRES} esp_partition esp_driver_gpio esp_driver_spi esp_driver_i2c esp_driver_i2s esp_lcd esp_timer esp_pm
                   nvs_flash esp_wifi esp_netif esp_event esp_driver_usb_serial_jtag app_update
-                  esp_http_server esp_http_client json mbedtls lwip esp_system bt muse_pairing noise_core muse_chat
+                  esp_http_server esp_http_client json mbedtls lwip esp_system
 )
-target_sources(${COMPONENT_LIB} PRIVATE muse_store.c muse_ble.c muse_pair.c muse_vm.c
-    muse_noise.cc muse_backend.c muse_options.c muse_control.c muse_json.c setup_request.c)
+target_add_binary_data(${COMPONENT_LIB} "dashboard.html" TEXT)
+target_sources(${COMPONENT_LIB} PRIVATE muse_store.c muse_json.c setup_request.c)
 # Only the CPU FFT workspace leases LP SRAM; keep the SDK algorithm unchanged.
 # Source properties must be set in the component's directory, not main's.
 if(KUBIK_CHARACTER STREQUAL "TESS")
@@ -49,18 +49,9 @@ set_property(SOURCE "${lwip_dir}/lwip/src/core/tcp_out.c" TARGET_DIRECTORY ${lwi
     APPEND PROPERTY COMPILE_DEFINITIONS KUBIK_TCP_OUT_ALLOCATIONS=1)
 target_include_directories(${lwip_lib} PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
 target_compile_definitions(${lwip_lib} PRIVATE ESP_IDF_LWIP_HOOK_FILENAME="lwip_hooks.h")
-# The SDK exposes socket/error foundation hooks in this pinned private header.
-idf_component_get_property(tcp_dir tcp_transport COMPONENT_DIR)
-target_include_directories(${COMPONENT_LIB} PRIVATE "${tcp_dir}/private_include")
-if(NOT CMAKE_BUILD_EARLY_EXPANSION)
-    execute_process(COMMAND python3 "${PROJECT_DIR}/../tools/patch-websocket.py"
-        "${PROJECT_DIR}/managed_components/espressif__esp_websocket_client"
-        COMMAND_ERROR_IS_FATAL ANY)
-endif()
 target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_17)
-target_compile_definitions(${COMPONENT_LIB} PRIVATE KUBIK_CHARACTER=${CHARACTER_ID})
+target_compile_definitions(${COMPONENT_LIB} PRIVATE KUBIK_CHARACTER=${CHARACTER_ID} KUBIK_MCP_ONLY=1)
 
-target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_transport_ws_send_raw,--wrap=esp_transport_write,--undefined=__wrap_esp_transport_ws_send_raw")
 # Keep readable sources; store only gzip bytes and serve them directly to browsers.
 idf_build_get_property(python PYTHON)
 foreach(asset portal.html portal.css portal_tess.js)
@@ -84,12 +75,12 @@ if(KUBIK_CHARACTER STREQUAL "TESS")
         PROPERTIES COMPILE_OPTIONS "-O3")
 endif()
 # Configuration and diagnostic handlers are cold paths; preserve flash headroom.
-set_source_files_properties(connection_store.c connection_record.c link_discover.c link_hello.c
-    app_nvs.c devkey.c link_pin.c link.c wifi.c setup.c setup_request.c app_control.c app_state.c app_events.c app_runtime.c
-    muse_store.c muse_ble.c muse_pair.c muse_vm.c muse_backend.c muse_options.c muse_control.c muse_json.c
+set_source_files_properties(connection_store.c connection_record.c
+    app_nvs.c wifi.c setup.c setup_request.c app_control.c app_state.c app_events.c app_runtime.c
+    muse_store.c muse_json.c
     status_json.c frame_diagnostics.c app_speech.c link_usb.c app_lab.c
     agent_menu.c agent_protocol.c settings.c screen_lab_fixture.c screen_lab_events.c screen_lab.c
-    link_tls.c app_protocol.c app_models.c app_menu.c app_guide.c app_status.c
+    app_protocol.c app_menu.c app_guide.c app_status.c
     PROPERTIES COMPILE_OPTIONS "-Os")
 
 # Plush has a smaller app partition; diagnostics/event storage are not raster work.

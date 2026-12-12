@@ -225,6 +225,12 @@ static void test_native_agent_selection(void) {
     fail_write = NULL; settings_load();
     assert(g_settings.host_agent == SETTINGS_AGENT_HERMES && g_settings.server_pinned);
     assert(!strcmp(g_settings.wifi_ssid, "HermesWiFi") && !strcmp(g_settings.server_url, "kubik://hermes:28793"));
+    assert(settings_save_connection("mcp-net", "mcp-password", NULL) == ESP_OK);
+    settings_load();
+    assert(!strcmp(g_settings.wifi_ssid, "mcp-net"));
+    assert(!strcmp(g_settings.server_url, "kubik://hermes:28793"));
+    assert(g_settings.host_agent == SETTINGS_AGENT_HERMES && g_settings.server_pinned);
+    assert(!memcmp(g_settings.server_pin, pin, sizeof pin));
     assert(settings_save_setup("HermesWiFi", "password123", "", SETTINGS_AGENT_OPENCLAW, NULL) == ESP_OK);
     settings_load();
     assert(!strcmp(settings_agent_name(), "OpenClaw") && !g_settings.server_pinned);

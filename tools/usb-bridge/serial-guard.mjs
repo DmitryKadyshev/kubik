@@ -3,7 +3,7 @@
 // DTR and RTS of that port are wired to the chip's boot strap and reset: opening the port raises both lines on
 // macOS, and a line change at the wrong moment (during a reset, or while the chip is still enumerating after one)
 // leaves the chip in the ROM download mode or stuck before the app starts, until USB is replugged. So the port is
-// opened with the lines set low at once, is left alone while another tool (esptool, idf.py) has it, and is not
+// opened with the lines set low where supported, is left alone while another tool (esptool, idf.py) has it, and is not
 // opened again until a few seconds after it disappeared (the re-enumeration after a reset).
 import { execFile } from 'node:child_process';
 import { SerialPort } from 'serialport';
@@ -44,13 +44,16 @@ export async function portBusyReason(path, exec = run, self = process.pid) {
   return holders.length ? `held by pid ${holders[0]}` : null;
 }
 
-/** Opens the port with DTR and RTS low, and never leaves it open with the lines in any other state. */
+/** Opens the port with hardware flow control off and clears the control lines where supported. */
 export async function openQuietly(path, PortClass = SerialPort) {
   const port = new PortClass({ path, baudRate: 921600, hupcl: false, rtscts: false, autoOpen: false });
   await new Promise((resolve, reject) => port.open((error) => (error ? reject(error) : resolve())));
   try {
     await new Promise((resolve, reject) => port.set({ dtr: false, rts: false, brk: false }, (error) => (error ? reject(error) : resolve())));
   } catch (error) {
+    // Linux CDC ACM can carry data even when the device rejects modem-control ioctls.
+    if (process.platform === 'linux' && /^\/dev\/(?:ttyACM\d+$|serial\/by-id\/usb-Espressif_USB_JTAG_)/.test(path)
+        && error.message === 'Error: Operation not supported, cannot set') return port;
     port.close(() => {});
     throw error;
   }

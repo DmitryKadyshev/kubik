@@ -226,7 +226,7 @@ static void micro_action_params(face_t *f, face_params_t *p) {
 void compute_target(face_t *f) {
     face_params_t *p = &f->target;
     base_params(p);
-    mode_params(f, p, f->mascot_overlay.active && f->mode == MODE_IDLE && f->mascot_overlay.emotion >= 0 ? (emotion_t)f->mascot_overlay.emotion : f->emotion);
+    mode_params(f, p, f->mascot_overlay.active && (f->mode == MODE_IDLE || f->mode == MODE_SPEAKING) && f->mascot_overlay.emotion >= 0 ? (emotion_t)f->mascot_overlay.emotion : f->emotion);
     micro_action_params(f, p);
     face_rub_params(f, p);
     // Poked eyes squeeze shut briefly.

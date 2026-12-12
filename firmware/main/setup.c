@@ -1,7 +1,6 @@
 #include "setup.h"
 #include "setup_dns.h"
 #include "setup_request.h"
-#include "muse_store.h"
 #include "muse_json.h"
 
 #include <stdio.h>
@@ -61,8 +60,7 @@ static volatile uint8_t s_events;
 // Candidate submitted by the page, applied by setup_poll on the app task.
 static struct {
     bool pending;
-    char ssid[33], pass[65], url[128];
-    setup_agent_choice_t agent;
+    char ssid[33], pass[65];
 } s_req, s_try;
 
 static int64_t now_ms(void) { return esp_timer_get_time() / 1000; }
@@ -185,13 +183,10 @@ static esp_err_t state_get(httpd_req_t *r) {
     lock();
     cJSON_AddStringToObject(j, "device", g_device_id);
     cJSON_AddStringToObject(j, "name", g_settings.name);
-    cJSON_AddStringToObject(j, "server", g_settings.server_url);
     cJSON_AddStringToObject(j, "phase", phase_name(s_phase));
     cJSON_AddStringToObject(j, "error", error_name(s_error));
     cJSON_AddStringToObject(j, "trying", s_try.ssid);
     cJSON_AddBoolToObject(j, "scanning", s_scan_wanted);
-    cJSON_AddBoolToObject(j, "muse_saved", muse_store_saved_state() != MUSE_OFF);
-    cJSON_AddStringToObject(j, "agent", settings_agent_name());
     cJSON *saved_nets = cJSON_AddArrayToObject(j, "saved_nets");
     for (int i = 0; i < g_settings.wifi_profile_count; i++)
         cJSON_AddItemToArray(saved_nets, cJSON_CreateString(g_settings.wifi_profiles[i].ssid));
@@ -222,39 +217,31 @@ static esp_err_t fail(httpd_req_t *r, const char *code) {
     return send_json(r, j);
 }
 
-static const char *queue_connection(const char *ssid, const char *password, const char *url, const setup_agent_choice_t *agent) {
+static const char *queue_network(const char *ssid, const char *password) {
+    const char *error = setup_validate_credentials(ssid, password);
+    if (error) return error;
     lock();
-    // An empty password keeps the saved one for the same network.
-    int saved_index = settings_wifi_find(ssid);
-    bool keep_password = (!password || !password[0]) && saved_index >= 0;
-    // No "url" keeps the saved server; "" finds OpenClaw on the home network.
-    const char *server_url = url ? url : g_settings.server_url;
-    const char *error = NULL;
-    if (!settings_server_valid(server_url)) error = "server_format";
-    else if (s_closing || s_phase == SETUP_TRYING || s_phase == SETUP_DONE) error = "busy";
-    else {
-        memset(&s_req, 0, sizeof s_req);
-        snprintf(s_req.ssid, sizeof s_req.ssid, "%s", ssid);
-        snprintf(s_req.pass, sizeof s_req.pass, "%s", keep_password ?
-                 g_settings.wifi_profiles[saved_index].password : (password ? password : ""));
-        snprintf(s_req.url, sizeof s_req.url, "%s", server_url);
-        s_req.agent = *agent;
-        s_req.pending = true;
-        s_error = SETUP_ERR_NONE;
+    if (s_closing || s_phase == SETUP_TRYING || s_phase == SETUP_DONE) {
+        unlock();
+        return "busy";
     }
+    int saved = settings_wifi_find(ssid);
+    if ((!password || !password[0]) && saved >= 0) password = g_settings.wifi_profiles[saved].password;
+    memset(&s_req, 0, sizeof s_req);
+    snprintf(s_req.ssid, sizeof s_req.ssid, "%s", ssid);
+    snprintf(s_req.pass, sizeof s_req.pass, "%s", password ? password : "");
+    s_req.pending = true;
+    s_error = SETUP_ERR_NONE;
     unlock();
-    return error;
+    return NULL;
 }
 
 static const char *queue_connect(cJSON *request) {
-    const char *ssid = cJSON_GetStringValue(cJSON_GetObjectItem(request, "ssid"));
-    const char *password = cJSON_GetStringValue(cJSON_GetObjectItem(request, "pass"));
-    const char *url = cJSON_GetStringValue(cJSON_GetObjectItem(request, "url"));
-    setup_agent_choice_t agent;
-    const char *error = setup_agent_choice(request, &agent);
-    if (!error) error = setup_validate_credentials(ssid, password);
-    if (!error) error = queue_connection(ssid, password, agent.muse ? g_settings.server_url : url, &agent);
-    wipe(&agent, sizeof agent); return error;
+    const char *ssid = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(request, "ssid"));
+    const cJSON *pass = cJSON_GetObjectItemCaseSensitive(request, "pass");
+    const char *password = cJSON_GetStringValue(pass);
+    if (pass && !password) return "password_format";
+    return queue_network(ssid, password);
 }
 
 static esp_err_t connect_post(httpd_req_t *r) {
@@ -448,7 +435,7 @@ static void poll_join_or_open(void) {
 
 static void poll_trying(int64_t now) {
     if (wifi_sta_connected()) {
-        esp_err_t err = setup_connection_save(&s_try.agent, s_try.ssid, s_try.pass, s_try.url);
+        esp_err_t err = settings_save_connection(s_try.ssid, s_try.pass, NULL);
         lock();
         if (err == ESP_OK) {
             set_phase(SETUP_DONE);
@@ -457,7 +444,6 @@ static void poll_trying(int64_t now) {
             set_phase(SETUP_FAILED);
         }
         wipe(&s_try.pass, sizeof s_try.pass);
-        wipe(&s_try.agent, sizeof s_try.agent);
         unlock();
         if (err != ESP_OK) wifi_try(NULL, NULL);  // restore the saved profile after a failed NVS write
     } else if (now - s_phase_ms > TRY_TIMEOUT_MS || wifi_attempts() >= TRY_MAX_ATTEMPTS) {
@@ -465,7 +451,6 @@ static void poll_trying(int64_t now) {
         s_error = wifi_attempts() ? classify(wifi_last_reason()) : SETUP_ERR_OTHER;
         set_phase(SETUP_FAILED);
         wipe(&s_try.pass, sizeof s_try.pass);
-        wipe(&s_try.agent, sizeof s_try.agent);
         unlock();
         ESP_LOGW(TAG, "could not join '%s' (reason %d)", s_try.ssid, wifi_last_reason());
         wifi_try(NULL, NULL);  // back to the saved network, if any

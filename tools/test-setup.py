@@ -184,8 +184,7 @@ static esp_err_t save_result = ESP_OK;
 static bool saved_muse_selected = true;
 static char saved_muse_sdk_token[96] = "existing-sdk-token";
 static esp_err_t settings_save_connection(const char *ssid, const char *pass, const char *url);
-static esp_err_t settings_save_setup(const char *ssid, const char *pass, const char *url,
-                                     settings_agent_t agent, const char *sdk_token) {
+static esp_err_t settings_save_connection(const char *ssid, const char *pass, const char *url) {
     if (save_result != ESP_OK) return save_result;
     int index = settings_wifi_find(ssid);
     if (index < 0) index = g_settings.wifi_profile_count++;
@@ -194,9 +193,7 @@ static esp_err_t settings_save_setup(const char *ssid, const char *pass, const c
     snprintf(g_settings.wifi_profiles[index].password, sizeof g_settings.wifi_profiles[index].password, "%s", pass);
     snprintf(g_settings.wifi_ssid, sizeof g_settings.wifi_ssid, "%s", ssid);
     snprintf(g_settings.wifi_pass, sizeof g_settings.wifi_pass, "%s", pass);
-    snprintf(g_settings.server_url, sizeof g_settings.server_url, "%s", url);
-    saved_muse_selected = agent == SETTINGS_AGENT_MUSE;
-    if (sdk_token && sdk_token[0]) snprintf(saved_muse_sdk_token, sizeof saved_muse_sdk_token, "%s", sdk_token);
+    assert(!url);
     return save_result;
 }
 
@@ -223,14 +220,14 @@ uint8_t wifi_last_reason(void) { return 0; }
 void wifi_ap_stop(void) { }
 void wifi_ap_start(const char *ssid, const char *pass) { (void)ssid; (void)pass; }
 
-static const char *queue_connection(const char *ssid, const char *password, const char *url, const setup_agent_choice_t *agent);
+static const char *queue_network(const char *ssid, const char *password);
 typedef struct { bool claim; int role; const char *error; bool claimed; } action_t;
 static void *run_action(void *arg) {
     action_t *a = arg;
     lock_role = a->role;
     if (a->claim) a->claimed = setup_claim_idle_close();
-    else a->error = queue_connection(a->role == ROLE_OWNER ? "home-net" : "late-net",
-                                     a->role == ROLE_OWNER ? "correct-pass" : "another-pass", NULL, &host_choice);
+    else a->error = queue_network(a->role == ROLE_OWNER ? "home-net" : "late-net",
+                                     a->role == ROLE_OWNER ? "correct-pass" : "another-pass");
     return NULL;
 }
 static void race_pair(bool owner_claims) {
@@ -296,16 +293,12 @@ int main(void) {
     assert(!s_req.pending);
     assert(try_calls == 1);
 
-    // A missing url keeps the saved server; an empty one asks for LAN discovery.
     s_phase = SETUP_OPEN;
     s_closing = false;
-    assert(!queue_connection("home-net", "correct-pass", NULL, &host_choice) && !strcmp(s_req.url, g_settings.server_url));
+    assert(!queue_network("hidden-home", "") && !strcmp(s_req.pass, "saved-password"));
     s_req.pending = false;
-    assert(!queue_connection("hidden-home", "", NULL, &host_choice) && !strcmp(s_req.pass, "saved-password"));
-    s_req.pending = false;
-    assert(!queue_connection("home-net", "correct-pass", "", &host_choice) && s_req.pending && !s_req.url[0]);
-    s_req.pending = false;
-    assert(!strcmp(queue_connection("home-net", "correct-pass", "https://x", &host_choice), "server_format"));
+    assert(!strcmp(queue_network("home-net", "short"), "password_format"));
+    assert(!s_req.pending);
     // Connectivity probes are told the network works, so an iPhone shows no captive sheet (closing it leaves the
     // network); any other path still opens the page.
     httpd_req_t probe = {.uri = "/hotspot-detect.html"};
@@ -350,27 +343,26 @@ int main(void) {
     s_phase = SETUP_TRYING; save_result = ESP_OK;
     strcpy(s_try.ssid, "committed-net");
     strcpy(s_try.pass, "committed-password");
-    strcpy(s_try.url, "ws://new.example/kubik/v1");
     assert(setup_poll() == SETUP_DONE && try_calls == before_failure + 1);
     assert(!strcmp(g_settings.wifi_ssid, "committed-net") &&
            !strcmp(g_settings.wifi_pass, "committed-password") &&
-           !strcmp(g_settings.server_url, "ws://new.example/kubik/v1"));
-    assert(!saved_muse_selected && !strcmp(saved_muse_sdk_token, "existing-sdk-token"));
+           !strcmp(g_settings.server_url, "ws://old.example/kubik/v1"));
+    assert(saved_muse_selected && !strcmp(saved_muse_sdk_token, "existing-sdk-token"));
 
     int before_close = try_calls;
     setup_stop(); // Commit won: DONE retains the newly saved profile.
     assert(try_calls == before_close + 1 && s_phase == SETUP_OFF);
     assert(!strcmp(g_settings.wifi_ssid, "committed-net"));
     assert(!tried_ssid[0]); // NULL leaves trial mode and selects the now committed profile.
-    assert(!strcmp(queue_connection("late-net", "late-password", "", &host_choice), "busy"));
+    assert(!strcmp(queue_network("late-net", "late-password"), "busy"));
     s_running = true; s_closing = false; s_phase = SETUP_TRYING;
     strcpy(s_try.pass, "uncommitted-password");
     setup_stop(); // Back won: TRYING restores the committed profile and wipes the candidate.
     assert(try_calls == before_close + 2 && !tried_ssid[0] && !s_try.pass[0]);
-    assert(!strcmp(queue_connection("late-net", "late-password", "", &host_choice), "busy"));
+    assert(!strcmp(queue_network("late-net", "late-password"), "busy"));
 
     puts("setup: saved SSID list without secrets, atomic save failure state, hidden saved-network retention, "
-         "pending request/close race, empty LAN server and invalid address passed");
+         "pending request/close race, invalid password and preserved legacy records passed");
 }
 '''
 

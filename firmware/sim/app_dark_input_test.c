@@ -30,6 +30,8 @@ static void app_touch_event(const app_ev_t *e) { (void)e; calls++; }
 static bool handle_link_event(const app_ev_t *e) { (void)e; calls++; return false; }
 static void handle_agent_capabilities(const app_ev_t *e) { (void)e; calls++; }
 static bool handle_server_event(const app_ev_t *e) { (void)e; calls++; return false; }
+static void handle_power_reaction(int event) { (void)event; }
+static void device_input(const app_ev_t *event) { (void)event; }
 /* PRODUCTION_DISPATCH */
 int main(void) {
     const app_ev_type_t blocked[] = {EV_PTT_DOWN, EV_PTT_UP, EV_BOOT_SHORT, EV_BOOT_LONG,

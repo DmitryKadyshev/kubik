@@ -254,7 +254,12 @@ static void draw_navigation(scene_t *s, const face_menu_t *m, float k) {
         const tile_t *t = links[i].row == MENU_STATUS ? status_tile(m) : &k_tiles[links[i].row];
         float tk = menu_progress(k, 2 + i), a = clampf(tk * 1.6f, 0, 1);
         draw_tile(s, t, tk, m->pressed == links[i].row, m->pressed_t, COL_TILE);
-        const char *label = links[i].row == MENU_AGENT ? ui_local("Agent","Агент") :
+#ifdef KUBIK_MCP_ONLY
+        const char *agent = "MCP";
+#else
+        const char *agent = ui_local("Agent","Агент");
+#endif
+        const char *label = links[i].row == MENU_AGENT ? agent :
             links[i].row == MENU_GUIDE ? ui_local("Guide","Помощь") : ui_local("Status","Статус");
         float width = 32 + 12 + label_width(TXT_CHOICE, label);
         float left = t->cx - width * .5f;

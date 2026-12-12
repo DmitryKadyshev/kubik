@@ -1,6 +1,6 @@
+#include "device_api.h"
 #include "frame_diagnostics.h"
 #include "app_lab.h"
-#include "app_models.h"
 #include "app_status.h"
 #include "app_journal.h"
 #include "app_game_probe.h"
@@ -12,11 +12,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "agent_protocol.h"
-#include "muse_store.h"
 #include "audio.h"
 #include "board.h"
 #include "cJSON.h"
-#include "devkey.h"
 #include "esp_err.h"
 #include "esp_heap_caps.h"
 #include "heap_probe.h"
@@ -29,14 +27,6 @@
 #include "wifi.h"
 #include "tess.h"
 #include "ui_text.h"
-static const char *TAG = "app";
-static const char *const k_states[] = {"idle", "listening", "transcribing", "thinking", "speaking"};
-static int act_index(cJSON *j, const char *key) {
-    const char *v = cJSON_GetStringValue(cJSON_GetObjectItem(j, key));
-    for (int i = 1; v && i < ACT_COUNT; i++)
-        if (!strcmp(v, app_activity_names[i])) return i;
-    return v && v[0] ? ACT_TOOL : ACT_NONE;  // a category from a newer server: still "busy"
-}
 static int protocol_integer(cJSON *object, const char *key, int min, int max) {
     cJSON *number = cJSON_GetObjectItemCaseSensitive(object, key);
     if (!cJSON_IsNumber(number) || number->valuedouble < min || number->valuedouble > max ||
@@ -46,143 +36,19 @@ static int protocol_integer(cJSON *object, const char *key, int min, int max) {
 static int protocol_volume(cJSON *object, const char *key) {
     return protocol_integer(object, key, 0, 100);
 }
-static void handle_agent_options(cJSON *j) {
-    agent_menu_reply_t *reply = calloc(1, sizeof(*reply));
-    if (reply) {
-        if (agent_protocol_parse_options(j, reply)) app_agent_receive_reply(reply);
-        free(reply);
-    }
-}
-static const char *const k_errors[] = {"stt_empty", "stt_failed", "agent_failed", "voice_failed", "busy", "unauthorized"};
-// Wire events carry their route epoch through the app queue.
-static void post_remote(app_ev_type_t type, int a, int b) {
-    app_post_in_session(type, a, b, link_session());
-}
-static void handle_welcome_json(cJSON *j) {
-    post_remote(EV_SRV_WELCOME, protocol_volume(j, "volume"),
-             cJSON_IsTrue(cJSON_GetObjectItem(j, "progress")));
-}
-static void handle_state_json(cJSON *j) {
-    const char *state = cJSON_GetStringValue(cJSON_GetObjectItem(j, "s"));
-    for (int i = 0; state && i < 5; i++) {
-        if (!strcmp(state, k_states[i])) post_remote(EV_SRV_STATE, i, 0);
-    }
-}
-static void handle_activity_json(cJSON *j) {
-    post_remote(EV_SRV_ACTIVITY, act_index(j, "own"), act_index(j, "other"));
-}
-static void handle_emotion_json(cJSON *j) {
-    const char *emotion = cJSON_GetStringValue(cJSON_GetObjectItem(j, "e"));
-    cJSON *duration = cJSON_GetObjectItem(j, "ms");
-    if (emotion)
-        post_remote(EV_SRV_EMOTION, face_emotion_from_name(emotion), cJSON_IsNumber(duration) ? duration->valueint : 0);
-}
-static void handle_speak_json(cJSON *j) {
-    int gen = app_voice_parse_generation(j);
-    const char *kind = cJSON_GetStringValue(cJSON_GetObjectItem(j, "kind"));
-    if (gen < 0) return;
-    uint32_t session = link_session();
-    ESP_LOGI(TAG, "speech begin gen=%d via=%s", gen, link_via());
-    hp_mark("speech begin");
-    app_speech_begin(gen, session);
-    app_post_in_session(EV_SRV_SPEAK, gen, kind && !strcmp(kind, "notify"), session);
-}
-static void handle_speak_end_json(cJSON *j) {
-    int gen = app_voice_parse_generation(j);
-    if (gen >= 0) app_post_in_session(EV_SRV_SPEAK_END, gen, 0, link_session());
-}
-static void handle_error_json(cJSON *j) {
-    const char *error = cJSON_GetStringValue(cJSON_GetObjectItem(j, "code"));
-    int code = ERR_OTHER;
-    for (int i = 0; error && i < 6; i++) {
-        if (!strcmp(error, k_errors[i])) code = i;
-    }
-    post_remote(EV_SRV_ERROR, code, 0);
-}
-static void handle_text_json(cJSON *j) {
-    const char *text = cJSON_GetStringValue(cJSON_GetObjectItem(j, "text"));
-    const char *kind = cJSON_GetStringValue(cJSON_GetObjectItem(j, "kind"));
-    if (!text) return;
-    portENTER_CRITICAL(&s_text_mux);
-    snprintf(s_text_rx, sizeof s_text_rx, "%s", text);
-    cJSON *receipt = cJSON_GetObjectItem(j, "receipt");
-    s_text_receipt = cJSON_IsNumber(receipt) && receipt->valuedouble > 0 &&
-        receipt->valuedouble <= UINT32_MAX && receipt->valuedouble == (double)(uint32_t)receipt->valuedouble
-        ? (uint32_t)receipt->valuedouble : 0;
-    s_text_session = link_session();
-    s_text_notify = kind && !strcmp(kind, "notify");
-    uint32_t revision = ++s_text_revision;
-    portEXIT_CRITICAL(&s_text_mux);
-    post_remote(EV_SRV_TEXT, (int32_t)revision, kind && !strcmp(kind, "notify"));
-}
-static void handle_cron_json(cJSON *j) {
-    cJSON *running = cJSON_GetObjectItem(j, "running"), *next = cJSON_GetObjectItem(j, "next");
-    post_remote(EV_SRV_CRON, cJSON_IsNumber(running) ? running->valueint : 0,
-             cJSON_IsNumber(next) ? next->valueint : -1);
-}
-static void handle_set_json(cJSON *j) {
-    int setting_volume = protocol_volume(j, "volume");
-    post_remote(EV_SRV_SET, setting_volume, protocol_integer(j, "brightness", 10, 255));
-}
-static void dispatch_json(cJSON *j, const char *type) {
-    if (!strncmp(type,"mascot.",7)) {
-        char reply[512]; uint32_t session=link_session();
-        mascot_api_command(j,type,session,reply,sizeof reply);
-        link_send_json_in_session(reply,session);
-        return;
-    }
-    if (app_voice_receive(j, type)) return;
-    if (!strcmp(type, "welcome")) handle_welcome_json(j);
-    else if (!strcmp(type, "agent_options")) handle_agent_options(j);
-    else if (!strcmp(type, "state")) handle_state_json(j);
-    else if (!strcmp(type, "activity")) handle_activity_json(j);
-    else if (!strcmp(type, "emotion")) handle_emotion_json(j);
-    else if (!strcmp(type, "speak")) handle_speak_json(j);
-    else if (!strcmp(type, "speak_end")) handle_speak_end_json(j);
-    else if (!strcmp(type, "error")) handle_error_json(j);
-    else if (!strcmp(type, "text")) handle_text_json(j);
-    else if (!strcmp(type, "cron")) handle_cron_json(j);
-    else if (!strcmp(type, "set")) handle_set_json(j);
-}
-static void on_json(const char *json, size_t len) {
-    cJSON *j = cJSON_ParseWithLength(json, len);
-    if (!j) { ESP_LOGW(TAG, "JSON rejected (%u bytes)", (unsigned)len); return; }
-    const char *type = cJSON_GetStringValue(cJSON_GetObjectItem(j, "t"));
-    if (type && (!strcmp(type, "agent_options") ? !agent_protocol_has_nul_escape(json, len) : true)) dispatch_json(j, type);
-    cJSON_Delete(j);
-}
-static void on_audio(uint8_t kind, uint8_t tag, const uint8_t *pcm, size_t len) {
-    if (kind == 0x03) app_speech_write(tag, link_session(), pcm, len);
-}
-static void on_pair(const char *code, bool telegram) {
-    portENTER_CRITICAL(&s_pair_mux);
-    snprintf(s_pair_rx, sizeof s_pair_rx, "%s", code);
-    s_pair_rx_telegram = telegram;
-    portEXIT_CRITICAL(&s_pair_mux);
-    app_post(EV_PAIR, 0, 0);
-}
-static void on_link(bool up) { hp_mark(up ? "link up" : "link down"); app_post(up ? EV_LINK_UP : EV_LINK_DOWN, 0, 0); }
-static bool config_connection_is_valid(cJSON *url, cJSON *ssid, cJSON *pass) {
-    return (!url || cJSON_IsString(url)) && (!ssid || cJSON_IsString(ssid)) && (!pass || cJSON_IsString(pass));
-}
-static const char *config_connection_error(esp_err_t err) {
-    return err == ESP_ERR_INVALID_ARG ? "invalid connection settings" : "could not save connection settings";
-}
-static bool config_save_connection(cJSON *j, bool *connection_change, char *reply, size_t cap) {
-    cJSON *url = cJSON_GetObjectItem(j, "url");
-    cJSON *ssid = cJSON_GetObjectItem(j, "ssid");
-    cJSON *pass = cJSON_GetObjectItem(j, "pass");
-    *connection_change = url || ssid || pass || cJSON_GetObjectItem(j, "agent");
-    if (!*connection_change) return true;
-    if (!config_connection_is_valid(url, ssid, pass)) {
-        snprintf(reply, cap, "{\"ok\":false,\"error\":\"invalid connection settings\"}");
+static bool config_save_network(cJSON *request, bool *changed, char *reply, size_t cap) {
+    const cJSON *ssid = cJSON_GetObjectItemCaseSensitive(request, "ssid");
+    const cJSON *pass = cJSON_GetObjectItemCaseSensitive(request, "pass");
+    *changed = ssid || pass;
+    if (!*changed) return true;
+    const char *name = ssid ? cJSON_GetStringValue(ssid) : g_settings.wifi_ssid;
+    const char *password = pass ? cJSON_GetStringValue(pass) : (ssid ? "" : g_settings.wifi_pass);
+    if (!password || setup_validate_credentials(name, password)) {
+        snprintf(reply, cap, "{\"ok\":false,\"error\":\"invalid Wi-Fi settings\"}");
         return false;
     }
-    esp_err_t err = setup_host_connection_save(j, ssid ? ssid->valuestring : g_settings.wifi_ssid,
-                                             pass ? pass->valuestring : g_settings.wifi_pass,
-                                             url ? url->valuestring : g_settings.server_url);
-    if (err == ESP_OK) return true;
-    snprintf(reply, cap, "{\"ok\":false,\"error\":\"%s\"}", config_connection_error(err));
+    if (settings_save_connection(name, password, NULL) == ESP_OK) return true;
+    snprintf(reply, cap, "{\"ok\":false,\"error\":\"could not save Wi-Fi settings\"}");
     return false;
 }
 static void config_set_values(cJSON *j, char *reply, size_t cap) {
@@ -190,29 +56,19 @@ static void config_set_values(cJSON *j, char *reply, size_t cap) {
     if (personality && (!cJSON_IsNumber(personality) || personality->valueint<0 || personality->valueint>=ML_COUNT || personality->valuedouble!=personality->valueint)) {
         snprintf(reply,cap,"{\"ok\":false,\"error\":\"personality must be integer 0..5\"}"); return;
     }
-    cJSON *toy = cJSON_GetObjectItem(j, "toy_mode");
-    if (toy && !cJSON_IsBool(toy)) { snprintf(reply,cap,"{\"ok\":false,\"error\":\"toy_mode must be boolean\"}"); return; }
     cJSON *lang = cJSON_GetObjectItem(j, "language");
     if (lang && (!cJSON_IsString(lang) || (strcmp(lang->valuestring,"en") && strcmp(lang->valuestring,"ru")))) {
         snprintf(reply,cap,"{\"ok\":false,\"error\":\"language must be en or ru\"}");
         return;
     }
-    cJSON *skin = cJSON_GetObjectItem(j, "mascot_skin");
-    if (skin && standalone_mcp_enabled() && !cJSON_IsTrue(skin)) {
-        snprintf(reply, cap, "{\"ok\":false,\"error\":\"standalone MCP requires the Tess Mascot face\"}");
-        return;
-    }
-    if (skin && (!cJSON_IsBool(skin) || KUBIK_CHARACTER != CHARACTER_TESS)) {
-        snprintf(reply, cap, "{\"ok\":false,\"error\":\"mascot_skin requires Tess and boolean\"}");
-        return;
-    }
-    cJSON *preferred = cJSON_GetObjectItem(j, "usb_preferred");
-    if (preferred && !cJSON_IsBool(preferred)) {
-        snprintf(reply, cap, "{\"ok\":false,\"error\":\"usb_preferred must be boolean\"}");
+    if (cJSON_GetObjectItemCaseSensitive(j, "url") || cJSON_GetObjectItemCaseSensitive(j, "agent") ||
+        cJSON_GetObjectItemCaseSensitive(j, "usb_preferred") || cJSON_GetObjectItemCaseSensitive(j, "toy_mode") ||
+        cJSON_GetObjectItemCaseSensitive(j, "mascot_skin")) {
+        snprintf(reply, cap, "{\"ok\":false,\"error\":\"setting unavailable in Standalone MCP\"}");
         return;
     }
     bool connection_change;
-    if (!config_save_connection(j, &connection_change, reply, cap)) return;
+    if (!config_save_network(j, &connection_change, reply, cap)) return;
     const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(j, "name"));
     if (name) snprintf(g_settings.name, sizeof g_settings.name, "%s", name);
     cJSON *volume = cJSON_GetObjectItem(j, "volume");
@@ -241,36 +97,11 @@ static void config_set_values(cJSON *j, char *reply, size_t cap) {
         ui_set_language((ui_language_t)g_settings.ui_lang);
         menu_sync();
     }
-    if (skin) {
-        face_lock();
-        g_settings.mascot_skin = cJSON_IsTrue(skin);
-        if (g_face.mascot_skin != g_settings.mascot_skin) {
-            tess_games_set_available(&g_face, false);
-            g_face.tess_games.finger_owned = false;
-            g_face.dizzy_t = 0;
-            g_face.mascot_scale = 0;
-            g_face.card_page = 0;
-            g_face.card_page_t = 0;
-            tess_reset(&g_face);
-            g_face.mascot_skin = g_settings.mascot_skin;
-            if (!g_face.mascot_skin) tess_set_mode(&g_face, MODE_BOOT, g_face.mode);
-        }
-        face_unlock();
-        audio_set_mascot_mute(g_settings.mascot_skin);
-    }
-    if (preferred) {
-        g_settings.usb_preferred = cJSON_IsTrue(preferred);
-        link_set_usb_preferred(g_settings.usb_preferred);
-    }
-    if (toy && g_settings.toy_mode != cJSON_IsTrue(toy)) {
-        g_settings.toy_mode = cJSON_IsTrue(toy);
-        connection_change = true;
-    }
     settings_save();
     snprintf(reply, cap, "{\"ok\":true,\"rebooting\":%s}", connection_change ? "true" : "false");
     if (connection_change) app_post(EV_BOOT_LONG, 1, 0);
 }
-static void config_set(cJSON *j, char *reply, size_t cap) {
+void app_set_preferences(cJSON *j, char *reply, size_t cap) {
     app_wake_configuration_busy(true);
     config_set_values(j, reply, cap);
     app_wake_configuration_busy(false);
@@ -329,13 +160,7 @@ static bool sim_drag_hook(cJSON *j, const char *event) {
     return true;
 }
 static bool sim_hook(cJSON *j, const char *event) {
-    if (sim_drag_hook(j, event)) return true;
-    if (sim_screen_hook(j, event) || sim_timed_hook(j, event)) return true;
-    if (strcmp(event, "pair")) return false;
-    const char *code = cJSON_GetStringValue(cJSON_GetObjectItem(j, "code"));  // shown for 20 s unless sent again; an empty code closes it
-    if (code && !code[0]) s_pair_code[0] = 0;
-    else on_pair(code ? code : "TEST2345", false);
-    return true;
+    return sim_drag_hook(j, event) || sim_screen_hook(j, event) || sim_timed_hook(j, event);
 }
 static void config_sim(cJSON *j, char *reply, size_t cap) {
     const char *event = cJSON_GetStringValue(cJSON_GetObjectItem(j, "ev"));
@@ -360,11 +185,12 @@ static void config_sim(cJSON *j, char *reply, size_t cap) {
     }
     snprintf(reply, cap, "{\"ok\":%s}", found ? "true" : "false");
 }
-static void config_card(cJSON *j, char *reply, size_t cap) {
+void app_card(cJSON *j, char *reply, size_t cap) {
+    bool notify = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j,"notify"));
     const char *text = cJSON_GetStringValue(cJSON_GetObjectItem(j, "text"));
     portENTER_CRITICAL(&s_text_mux);
     s_text_receipt = s_text_session = 0;
-    s_text_notify = false;
+    s_text_notify = notify;
     snprintf(s_text_rx, sizeof s_text_rx, "%s", text ? text : "");
     uint32_t revision = ++s_text_revision;
     portEXIT_CRITICAL(&s_text_mux);
@@ -384,64 +210,11 @@ static void config_reset(char *reply, size_t cap) {
     if (err == ESP_OK) snprintf(reply, cap, "{\"ok\":true}");
     else snprintf(reply, cap, "{\"ok\":false,\"error\":\"%s\"}", esp_err_to_name(err));
 }
-static void agent_status_snapshot(char *status, size_t status_cap, char *model, size_t model_cap,
-                                  bool *open, unsigned *cursor, unsigned *total) {
-    face_lock();
-    const agent_menu_t *agent = &g_face.agent;
-    *open = agent->open;
-    *cursor = agent->cursor;
-    *total = agent->total;
-    snprintf(model, model_cap, "%.160s", agent->model);
-    const char *name = agent->error[0] ? agent->error :
-        agent->request_pending ? agent->waiting_kind == AGENT_REQUEST_SELECT ? "saving" : "loading" :
-        agent->wire_rid ? "loading" : !agent->online ? "offline" : agent->capabilities_known ? "ready" : "unknown";
-    snprintf(status, status_cap, "%s", name);
-    face_unlock();
-}
-static void agent_capabilities_snapshot(bool *known, bool *stt, bool *tts) {
-    face_lock();
-    *known = g_face.agent.capabilities_known;
-    *stt = g_face.agent.stt_available;
-    *tts = g_face.agent.tts_available;
-    face_unlock();
-}
-static void add_agent_view(status_json_t *info) {
-    static const char *const views[] = {"overview", "models", "guide", "voice_modes", "classic"};
-    static const char *const modes[] = {"classic", "realtime", "live"};
-    status_json_string(info, "voice_mode", modes[app_voice_mode()]);
-    status_json_bool(info, "live_active", app_voice_live_active());
-    status_json_bool(info, "live_ready", app_voice_live_ready());
-    face_lock();
-    unsigned view = (unsigned)g_face.agent.view;
-    unsigned loaded = g_face.agent.count, listed = agent_menu_listed(&g_face.agent);
-    int scroll = (int)g_face.agent.scroll;
-    unsigned guide_step = g_face.agent.guide_step;
-    bool card_open = g_face.card_n > 0;
-    face_unlock();
-    status_json_string(info, "agent_view", view < sizeof views / sizeof views[0] ? views[view] : "overview");
-    status_json_integer(info, "guide_step", guide_step);
-    status_json_bool(info, "card_open", card_open);
-    status_json_bool(info, "pair_visible", s_pair_code[0] && !s_pair_hidden && !s_setup);
-    status_json_bool(info, "guide_done", g_settings.guide_done);
-    app_journal_info(info);
-    app_status_info(info);
-    status_json_integer(info, "agent_loaded", loaded);
-    status_json_integer(info, "agent_listed", listed);
-    status_json_integer(info, "agent_scroll", scroll);
-}
-// The listed model ids and the voice model alone: with the full status they would not fit the reply.
 static void config_info(char *reply, size_t cap) {
     power_status_t power;
     pmic_read(&power);
     audio_mic_status_t mic;
     audio_mic_status(&mic);
-    char agent_status[AGENT_ERROR_MAX + 1], agent_model[AGENT_MODEL_ID_MAX + 1];
-    bool agent_open;
-    bool stt_known, stt_available, tts_available;
-    unsigned agent_cursor, agent_total;
-    agent_status_snapshot(agent_status, sizeof agent_status, agent_model, sizeof agent_model,
-                          &agent_open, &agent_cursor, &agent_total);
-    agent_capabilities_snapshot(&stt_known, &stt_available, &tts_available);
     status_json_t object;
     status_json_t *info = &object;
     status_json_begin(info, reply, cap);
@@ -450,9 +223,6 @@ static void config_info(char *reply, size_t cap) {
     status_json_string(info, "fw", KUBIK_FW_VERSION);
     status_json_integer(info, "uptime_ms", esp_timer_get_time() / 1000);
     status_json_string(info, "ssid", g_settings.wifi_ssid);
-    status_json_string(info, "url", g_settings.server_url);
-    status_json_string(info, "agent", settings_agent_name());
-    status_json_string(info, "key", devkey_public());
     if (setup_active()) {
         setup_labels_t labels;
         setup_labels(&labels);
@@ -464,21 +234,12 @@ static void config_info(char *reply, size_t cap) {
     status_json_bool(info, "sound_menu", g_face.menu.sound);
     status_json_integer(info, "brightness", g_settings.brightness);
     status_json_string(info, "character", character_name(KUBIK_CHARACTER));
-    status_json_string(info, "via", link_via());
-    status_json_bool(info, "online", s_online);
+    status_json_string(info, "via", "usb");
+    status_json_bool(info, "mcp_only", true);
     status_json_bool(info, "offline_play", s_offline_play);
     status_json_bool(info, "menu", s_menu);
     status_json_bool(info, "screen_lab", app_lab_active());
     status_json_string(info, "lab_screen", app_lab_screen());
-    status_json_bool(info, "agent_open", agent_open);
-    status_json_integer(info, "agent_page", agent_cursor);
-    status_json_integer(info, "agent_total", agent_total);
-    status_json_string(info, "agent_status", agent_status);
-    status_json_string(info, "agent_model", agent_model);
-    add_agent_view(info);
-    status_json_bool(info, "stt_known", stt_known);
-    status_json_bool(info, "stt_available", stt_available);
-    status_json_bool(info, "tts_available", tts_available);
     status_json_bool(info, "audio_dozing", mic.dozing);
     status_json_bool(info, "wake_listening", app_wake_listening());
     status_json_bool(info, "auto_recording", app_wake_recording());
@@ -491,6 +252,7 @@ static void config_info(char *reply, size_t cap) {
     status_json_bool(info, "mic_rx_enabled", mic.rx_enabled);
     status_json_integer(info, "mic_reads", mic.reads);
     status_json_integer(info, "mic_idle_reads", mic.idle_reads);
+    app_status_info(info);
     status_json_bool(info, "screen_dark", power_is_dark(s_power));
     status_json_bool(info, "screen_dimmed", s_power == PWR_DIMMED);
     status_json_integer(info, "cpu_mhz", esp_clk_cpu_freq() / 1000000);
@@ -506,12 +268,12 @@ static void config_info(char *reply, size_t cap) {
     status_json_bool(info, "power_known", power.power_known);
     status_json_string(info, "language", g_settings.ui_lang ? "ru" : "en");
     status_json_integer(info, "personality",g_settings.personality);
-    status_json_bool(info, "toy_mode", g_settings.toy_mode);
     status_json_bool(info, "standalone_mcp", standalone_mcp_enabled());
     status_json_bool(info, "mascot_skin", KUBIK_CHARACTER == CHARACTER_TESS && g_settings.mascot_skin);
-    status_json_bool(info, "usb_preferred", g_settings.usb_preferred);
     status_json_bool(info, "wifi_connected", wifi_sta_connected());
-    status_json_bool(info, "server_pinned", g_settings.server_pinned);
+    status_json_integer(info, "wifi_reason", wifi_last_reason());
+    status_json_integer(info, "wifi_attempts", wifi_attempts());
+    status_json_bool(info, "wifi_setup", s_setup);
     status_json_bool(info, "wifi_radio_started", wifi_radio_started());
     status_json_integer(info, "network_phase", app_network_phase());
     status_json_integer(info, "network_transitions", app_network_transitions());
@@ -520,55 +282,26 @@ static void config_info(char *reply, size_t cap) {
     status_json_integer(info, "heap", esp_get_free_heap_size());
     status_json_integer(info, "heap_min", esp_get_minimum_free_heap_size());
     status_json_integer(info, "heap_failures", hp_allocation_failures());
-    muse_state_t muse = muse_store_state();
-    status_json_string(info, "native_agent", muse == MUSE_OFF ? "" : "Muse");
-    status_json_bool(info, "muse_pairing", muse == MUSE_PAIRING);
     if (!status_json_end(info))
         snprintf(reply, cap, "{\"ok\":false,\"error\":\"status unavailable\"}");
 }
-static void config_muse(cJSON *j, char *reply, size_t cap) {
-    const char *token = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(j, "sdk_token"));
-    esp_err_t err = talk_is_listening(s_talk) || app_voice_live_active() || s_srv != SS_IDLE
-        ? ESP_ERR_INVALID_STATE : muse_store_begin(token);
-
-    snprintf(reply, cap, "{\"ok\":%s,\"rebooting\":%s}", err == ESP_OK ? "true" : "false", err == ESP_OK ? "true" : "false");
-    if (token) muse_store_wipe((void *)token, strlen(token));
-    if (err == ESP_OK) app_post(EV_BOOT_LONG, 1, 0);
-}
-static void config_agent_host(char *reply, size_t cap) {
-        esp_err_t err = talk_is_listening(s_talk) || app_voice_live_active() || s_srv != SS_IDLE
-            ? ESP_ERR_INVALID_STATE : muse_store_select(false);
-        snprintf(reply, cap, "{\"ok\":%s,\"rebooting\":%s}", err == ESP_OK ? "true" : "false", err == ESP_OK ? "true" : "false");
-        if (err == ESP_OK) app_post(EV_BOOT_LONG, 1, 0);
-    }
 static void dispatch_config(cJSON *j, const char *command, char *reply, size_t cap) {
     if (!strcmp(command,"standalone_mcp")) standalone_mcp_config(j,reply,cap);
     else if (!strncmp(command,"mascot.",7)) mascot_api_command(j,command,0,reply,cap);
-    else if (!strcmp(command, "set")) config_set(j, reply, cap);
+    else if (!strcmp(command, "set")) app_set_preferences(j, reply, cap);
     else if (!strcmp(command, "sim")) config_sim(j, reply, cap);
     else if (!strcmp(command, "speech")) app_speech_diagnostics(reply, cap);
-    else if (!strcmp(command, "card")) config_card(j, reply, cap);
-    else if (!strcmp(command, "models")) app_config_models(j, reply, cap);
+    else if (!strcmp(command, "card")) app_card(j, reply, cap);
     else if (!strcmp(command, "lcd")) config_lcd(reply, cap);
     else if (!strcmp(command, "reboot")) config_reboot(reply, cap);
     else if (!strcmp(command, "reset")) config_reset(reply, cap);
-    else if (!strcmp(command, "muse_pair")) config_muse(j, reply, cap);
-    else if (!strcmp(command, "agent_host")) config_agent_host(reply, cap);
-    else config_info(reply, cap);
+    else if (!strcmp(command, "info")) config_info(reply, cap);
+    else snprintf(reply, cap, "{\"ok\":false,\"error\":\"unknown command\"}");
 }
-static void on_config(const char *json, size_t len, char *reply, size_t cap) {
+void app_usb_config(const char *json, size_t len, char *reply, size_t cap) {
     cJSON *j = cJSON_ParseWithLength(json, len);
     const char *command = j ? cJSON_GetStringValue(cJSON_GetObjectItem(j, "cmd")) : NULL;
     if (!command) snprintf(reply, cap, "{\"ok\":false,\"error\":\"bad command\"}");
     else dispatch_config(j, command, reply, cap);
     cJSON_Delete(j);
-}
-void app_protocol_handlers(link_handlers_t *handlers) {
-    *handlers = (link_handlers_t){
-        .on_json = on_json,
-        .on_audio = on_audio,
-        .on_link = on_link,
-        .on_config = on_config,
-        .on_pair = on_pair,
-    };
 }

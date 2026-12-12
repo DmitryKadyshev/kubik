@@ -312,6 +312,15 @@ static void guide_heading(scene_t *s, const agent_menu_t *m, float dy) {
     fitted(s, titles[m->guide_step], TXT_PAGE_BODY, 116, 120 + dy, -1, 324, TEXT);
 }
 static void guide_content(scene_t *s, const agent_menu_t *m, float dy, bool voice_wake) {
+#ifdef KUBIK_MCP_ONLY
+    (void)voice_wake;
+    static const char *const headings[] = {"Meet Tess Mascot", "Connect Wi-Fi", "Enable Standalone MCP", "Find the MCP address"};
+    static const char *const lines[] = {"Press BOOT to go back.", "Open Settings then Status.", "Use the USB setup page.", "Open Settings then MCP."};
+    static const char *const hints[] = {"Hold BOOT for Settings.", "Choose Network → Wi-Fi.", "Copy the token into your client.", "Use the address and token."};
+    fitted(s, headings[m->guide_step], TXT_PAGE_BODY, 44, 120 + dy, -1, 392, TEXT);
+    guide_line(s, lines[m->guide_step], 216 + dy, TEXT);
+    guide_hint(s, hints[m->guide_step], 290 + dy);
+#else
     guide_heading(s, m, dy);
     if (m->guide_step == 1 || m->guide_step == 2) { guide_voice(s, m, m->guide_step == 1, dy, voice_wake); return; }
     if (m->guide_step == 0) {
@@ -328,6 +337,7 @@ static void guide_content(scene_t *s, const agent_menu_t *m, float dy, bool voic
         sc_label(s, TXT_CHOICE, "Replay this tour", 104, 320 + dy, -1, MUTED, 1);
         guide_hint(s, "Hold BOOT to open/close Settings.", 364 + dy);
     }
+#endif
 }
 static void guide(scene_t *s, const agent_menu_t *m, bool voice_wake) {
     if (m->guide_step > 3) return;

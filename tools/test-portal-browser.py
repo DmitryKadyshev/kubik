@@ -54,8 +54,10 @@ def static_server():
         server.server_close()
 
 
-def mount(page, usb=False, lose_submit=False):
+def mount(page, usb=False, lose_submit=False, mcp=False, reject_mcp=False):
     state = dict(STATE)
+    if mcp:
+        state.update(standalone_mcp=False, mcp_pending=False)
     sent, paths, errors = [], [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
     def route(req):
@@ -73,11 +75,24 @@ def mount(page, usb=False, lose_submit=False):
         elif path == '/config':
             command = req.request.post_data_json
             sent.append(command)
+            if mcp and command['cmd'] == 'standalone_mcp':
+                if reject_mcp:
+                    req.fulfill(json={'ok': False, 'reboot_required': False})
+                    return
+                state['mcp_pending'] = command['enabled']
+                req.fulfill(json={'ok': True, 'reboot_required': True})
+                return
+            if mcp and command['cmd'] == 'reboot':
+                state['standalone_mcp'] = state['mcp_pending']
             if command.get('cmd') == 'set':
                 state['server'] = command.get('url', '')
                 if 'agent' in command: state['agent'] = command['agent']
-            req.fulfill(json={'ok': True, 'device': 'kubik-test', 'wifi_connected': True,
-                             'online': True, 'via': 'wifi', 'url': state['server'], 'agent': state.get('agent')})
+            info = {'ok': True, 'device': 'kubik-test', 'wifi_connected': True,
+                    'online': True, 'via': 'wifi', 'url': state['server'], 'agent': state.get('agent')}
+            if mcp:
+                info.update(character='Tess', mcp_only=True, standalone_mcp=state['standalone_mcp'],
+                            wifi_ip='192.0.2.1')
+            req.fulfill(json=info)
         else:
             req.continue_()
     page.route(ORIGIN + '/**', route)
@@ -89,8 +104,7 @@ def check_page(page, width, height, output):
     page.set_viewport_size({'width': width, 'height': height})
     state, sent, paths, errors = mount(page)
     assert page.locator('html').get_attribute('lang') == 'en'
-    assert 'openclaw pairing approve kubik CODE' in page.locator('#approvalHint').text_content()
-    assert 'command shown on Kubik' in page.locator('#approvalHint').text_content()
+    assert page.get_by_text('Connect your agent', exact=True).count() == 0
     page.get_by_role('button', name='Work · saved', exact=True).click()
     fits = page.locator('#pass').evaluate('''(el) => {
       const probe = document.createElement('span');
@@ -112,73 +126,19 @@ def check_page(page, width, height, output):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.screenshot(path=str(output / f'portal-{width}-keyboard.png'))
     page.locator('#go').click()
-    assert not sent, 'The Wi-Fi step must not save before the agent step'
-    page.set_viewport_size({'width': width, 'height': height})
-    assert page.locator('#agentStep').is_visible() and page.locator('#wifiStep').is_hidden()
-    assert page.evaluate('scrollY === 0'), 'A new step must start at its context after closing the keyboard'
-    assert page.locator('#agentTitle').evaluate('(e) => e === document.activeElement')
-    assert page.locator('#openclawApproval').is_visible()
-    assert 'openclaw channels add --channel kubik --enable' in page.locator('#pluginSetup pre').inner_text()
-    assert 'computer' in page.locator('#agentHint').inner_text()
-    assert page.locator('#pluginSetup a').get_attribute('href') == 'https://github.com/pfrankov/kubik#get-connected'
-    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    page.screenshot(path=str(output / f'portal-{width}-approval.png'))
-    page.evaluate('new Promise(resolve => requestAnimationFrame(resolve))')
-    action = page.locator('#go').bounding_box()
-    assert action and action['y'] >= 0 and action['y'] + action['height'] <= height
-    page.screenshot(path=str(output / f'portal-{width}-agent-after-keyboard.png'))
-    page.locator('#serverDetails summary').click()
-    page.wait_for_function('''() => {
-      const hint = document.getElementById('urlHint').getBoundingClientRect();
-      const bar = document.getElementById('actions').getBoundingClientRect();
-      return hint.bottom <= bar.top + 1;
-    }''')
-    hint, bar = page.locator('#urlHint').bounding_box(), page.locator('#actions').bounding_box()
-    assert hint and bar and hint['y'] + hint['height'] <= bar['y'] + 1, (hint, bar)
-    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    page.locator('#serverDetails summary').click()
-    assert page.locator('[data-agent=Hermes]').is_visible()
-    page.locator('[data-agent=Hermes]').click()
-    assert page.locator('#pluginSetup').is_hidden() and page.locator('#openclawApproval').is_hidden()
-    assert page.locator('#hermesSetup').is_visible()
-    assert page.locator('#serverDetails').get_attribute('open') is not None
-    assert 'required' in page.locator('#serverAddressHint').inner_text()
-    page.locator('#url').fill('kubik://hermes.lan')
-    page.locator('#go').click()
-    assert not sent and 'Hermes address' in page.locator('#err').inner_text()
-    page.locator('#url').fill('kubik://hermes.lan:18793')
-    page.locator('#back').click(); page.locator('#go').click()
-    assert page.locator('[data-agent=Hermes]').get_attribute('aria-pressed') == 'true'
-    assert page.locator('#url').input_value() == 'kubik://hermes.lan:18793'
-    assert 'same Hermes profile' in page.locator('#approvalHint').text_content()
-    page.screenshot(path=str(output / f'portal-{width}-hermes.png'))
-    page.locator('[data-agent=OpenClaw]').click()
-    assert page.locator('#url').input_value() == '', 'Changing agent must not reuse a Hermes endpoint'
-    assert page.locator('#hermesSetup').is_hidden() and page.locator('#pluginSetup').is_visible()
-    assert page.locator('[data-agent=Muse]').is_hidden()
-    assert page.locator('[data-agent=Custom]').is_hidden()
-    page.locator('#serverDetails summary').click()
-    page.locator('#url').fill('kubik://192.168.1.12:18790')
-    page.locator('#back').click()
-    assert page.locator('#pass').input_value() == 'new-password'
-    page.locator('#go').click()
-    page.screenshot(path=str(output / f'portal-{width}-agent.png'))
-    page.locator('#go').click()
-    assert sent == [{'ssid': 'Work', 'pass': 'new-password', 'agent': 'OpenClaw', 'url': 'kubik://192.168.1.12:18790'}]
     page.wait_for_selector('.status.show')
+    assert sent == [{'ssid': 'Work', 'pass': 'new-password'}]
+    page.set_viewport_size({'width': width, 'height': height})
     assert page.locator('#actions').is_hidden()
     state['phase'] = 'failed'; state['error'] = 'password'
     page.get_by_text('Incorrect password.', exact=False).wait_for()
     assert page.locator('#wifiStep').is_visible()
     assert page.locator('#pass').input_value() == 'new-password'
     state['phase'] = 'open'; state['error'] = ''
-    page.locator('#go').click(); page.locator('#go').click()
+    page.locator('#go').click()
     state['phase'] = 'done'
-    page.get_by_text('Wi-Fi connected. Next: pairing.', exact=True).wait_for()
-    assert page.locator('#nextSteps').is_visible()
-    assert 'openclaw pairing approve kubik CODE' in page.locator('#approvalHint').inner_text()
-    assert 'command shown on Kubik' in page.locator('#approvalHint').inner_text()
-    assert 'kubik-agent-host' not in page.locator('#approvalHint').inner_text()
+    page.get_by_text('Wi-Fi connected', exact=True).wait_for()
+    assert 'Status' in page.locator('#stText').inner_text()
     count = len(paths); page.wait_for_timeout(1800)
     assert len(paths) == count, 'Completed setup must stop polling'
     assert not errors, errors
@@ -189,15 +149,13 @@ def check_recovery(page):
     state, sent, paths, errors = mount(page, lose_submit=True)
     page.get_by_role('button', name='Work · saved', exact=True).click()
     page.locator('#pass').fill('work-password')
-    page.locator('#go').click(); page.locator('#back').click()
-    assert page.locator('#pass').input_value() == 'work-password'
     page.get_by_role('button', name='Home · saved', exact=True).click()
     assert page.locator('#pass').input_value() == '', 'Never carry another network password'
     page.locator('#pass').fill('home-password')
     page.locator('#manual').click(); page.locator('#ssid').fill('Hidden')
     assert page.locator('#pass').input_value() == ''
     page.locator('#pass').fill('hidden-password')
-    page.locator('#go').click(); page.locator('#go').click()
+    page.locator('#go').click()
     page.get_by_text('Incorrect password.', exact=False).wait_for()
     assert page.locator('#ssid').input_value() == 'Hidden'
     assert page.locator('#pass').input_value() == 'hidden-password'
@@ -355,6 +313,7 @@ def check_tess_pauses(page):
 
 def check_usb(page, output):
     state, sent, paths, errors = mount(page, usb=True)
+    assert page.locator('#mcp').is_hidden()
     assert page.locator('html').get_attribute('lang') == 'en'
     page.locator('#url').fill('ws://insecure.example/kubik/v1')
     page.locator('#save').click()
@@ -400,26 +359,53 @@ def check_usb(page, output):
 
 
 
+def check_usb_mcp(page):
+    _, sent, _, errors = mount(page, usb=True, mcp=True)
+    page.get_by_role('button', name='Enable Standalone MCP').click()
+    assert page.locator('#mcp-url').inner_text() == 'http://192.0.2.1:8080/mcp'
+    page.get_by_text('Standalone MCP enabled.', exact=True).wait_for()
+    token = page.locator('#mcp-token').input_value()
+    assert len(token) == 64 and all(char in '0123456789abcdef' for char in token)
+    assert {'cmd': 'standalone_mcp', 'enabled': True, 'token': token} in sent
+    assert page.locator('#settings').is_hidden()
+    page.get_by_role('button', name='Disable Standalone MCP').click()
+    page.get_by_text('Standalone MCP disabled.', exact=True).wait_for()
+    assert {'cmd': 'standalone_mcp', 'enabled': False} in sent
+    assert sent.count({'cmd': 'reboot'}) == 2
+    assert page.locator('#mcp-token').input_value() == ''
+    assert page.locator('#settings').is_hidden()
+    assert not errors, errors
+    print('USB MCP: enable, generated token, reboot confirmation and disable passed')
+
+
+def check_usb_mcp_rejection(page):
+    _, sent, _, errors = mount(page, usb=True, mcp=True, reject_mcp=True)
+    page.get_by_role('button', name='Enable Standalone MCP').click()
+    page.get_by_text('Saving was not confirmed. Check USB and refresh status.', exact=True).wait_for()
+    assert page.locator('#mcp-token-box').is_hidden()
+    assert page.get_by_role('button', name='Enable Standalone MCP').is_enabled()
+    assert {'cmd': 'reboot'} not in sent
+    assert not errors, errors
+    print('USB MCP: rejected configuration leaves the existing mode active')
+
+
 def check_delayed_state(page):
     pending = []
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.route(ORIGIN + '/api/state', lambda route: pending.append(route))
     page.goto(ORIGIN)
-    page.wait_for_function('typeof showStep === "function"')
+    page.wait_for_function('typeof updatePasswordHint === "function"')
     page.locator('#manual').click()
-    page.locator('#ssid').fill('Home')
+    page.locator('#ssid').fill('Hidden')
     page.locator('#pass').fill('test-password')
-    page.locator('#go').click()
-    page.locator('#serverDetails summary').click()
-    page.locator('#url').fill('my-openclaw.example')
     assert pending, 'Initial state request must still be pending'
-    pending.pop(0).fulfill(json={**STATE, 'agent': 'Hermes', 'server': 'kubik://old-hermes:18793'})
+    pending.pop(0).fulfill(json=STATE)
     page.wait_for_function('setupState.device === "kubik-test"')
-    assert page.locator('[data-agent=OpenClaw]').get_attribute('aria-pressed') == 'true'
-    assert page.locator('#url').input_value() == 'my-openclaw.example'
+    assert page.locator('#ssid').input_value() == 'Hidden'
+    assert page.locator('#pass').input_value() == 'test-password'
     assert not errors, errors
-    print('Delayed initial state preserves the integration of a manually entered endpoint')
+    print('Delayed initial state preserves manually entered Wi-Fi credentials')
 
 
 def main():
@@ -437,6 +423,8 @@ def main():
             page = browser.new_page(viewport={'width': 320, 'height': 568}, device_scale_factor=3, reduced_motion='reduce')
             check_tess_initial_reduced(page); page.close()
             page = browser.new_page(); check_usb(page, output); page.close()
+            page = browser.new_page(); check_usb_mcp(page); page.close()
+            page = browser.new_page(); check_usb_mcp_rejection(page); page.close()
             browser.close()
 
 

@@ -1,10 +1,11 @@
+#include "voice_local.h"
+#include "device_api.h"
 #include "app_lab.h"
 #include "app_status.h"
 #include "app_internal.h"
 #include "standalone_mcp.h"
 #include "mascot_api.h"
 #include "app_game_probe.h"
-#include "muse_backend.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -26,11 +27,8 @@
 #include "tess.h"
 
 static const char *TAG = "app";
-static power_network_t s_power_network;
-static bool s_power_network_ready;
-static uint32_t s_network_transitions;
-int app_network_phase(void) { return s_power_network_ready ? s_power_network.phase : POWER_NETWORK_ACTIVE; }
-uint32_t app_network_transitions(void) { return s_network_transitions; }
+int app_network_phase(void) { return POWER_NETWORK_ACTIVE; }
+uint32_t app_network_transitions(void) { return 0; }
 
 // The status bubble for an OpenClaw activity (as its status reactions: 🧠 🛠️ 💻 🌐 🛫 🏗️ 🗜️ ⏳).
 static void activity_bubble(int act, bool elsewhere, int *icon, int *text) {
@@ -125,10 +123,6 @@ static bool tick_recovery(void) {
     static bool offered_for_outage;
     static int64_t recovery_started_ms;
     static setup_phase_t previous_phase = SETUP_OFF;
-    if (power_network_scheduled(&s_power_network)) {
-        previous_phase = s_setup_phase;
-        return false;
-    }
     if (wifi_sta_connected()) {
         offered_for_outage = false;
         previous_phase = s_setup_phase;
@@ -182,45 +176,6 @@ static void tick_pickup_sound(int64_t t) {
     if (!talk_is_listening(s_talk) && s_gen < 0) audio_sfx(SFX_GIGGLE);
 }
 
-static void tick_pair_expiry(int64_t t) {
-    if (s_pair_code[0] && link_last_problem() != LINK_PAIRING && t - s_pair_seen_ms > 20000)
-        s_pair_code[0] = 0;
-}
-
-static void tick_outage(int64_t t) {
-    if (!s_online && s_ever_online && !s_outage && t - s_down_ms > OUTAGE_MS) {
-        s_outage = true;
-        ESP_LOGW(TAG, "offline for %d s", OUTAGE_MS / 1000);
-        if (!power_is_asleep(s_power) && !s_setup) audio_sfx(SFX_DISCONNECT);
-    }
-}
-
-static void tick_offline_bubble(int64_t t) {
-    static bool previous_clock_ready;
-    bool told = s_ever_online ? s_outage : t - s_boot_ms > 20000;
-    if (!s_online && told && !s_setup && !s_pair_code[0] && !power_is_asleep(s_power) && g_settings.wifi_ssid[0]) {
-        int icon = offline_icon();
-        bool clock_ready = wifi_time_ready();
-        int status = icon * 2 + clock_ready;
-        int previous_status = s_offline_icon * 2 + previous_clock_ready;
-        if (status != previous_status) {
-            s_offline_icon = icon;
-            previous_clock_ready = clock_ready;
-            offline_bubble(-1);
-        }
-    } else if (s_offline_icon && (s_online || s_setup || s_pair_code[0])) {
-        s_offline_icon = 0;
-        bubble(BUB_NONE, -1, 0);
-    }
-}
-
-static void tick_connection(int64_t t) {
-    tick_pair_expiry(t);
-    if (power_network_scheduled(&s_power_network)) return;
-    tick_outage(t);
-    tick_offline_bubble(t);
-}
-
 static void tick_playback(int64_t t) {
     if (app_speech_tick(t, s_srv_progress)) s_last_activity = t;
 }
@@ -247,47 +202,6 @@ static bool activity_pending(void) {
            (g_settings.display_mode != DISPLAY_AUTO && s_online && s_act_other) ||
            s_gen >= 0 || audio_stream_playing() ||
            s_setup || s_pair_code[0] || card || s_menu;
-}
-
-static power_network_inputs_t network_sleep_inputs(void) {
-    bool diagnostic = now_ms() < s_debug_network_until && link_usb_host_present();
-    return (power_network_inputs_t){
-        .screen_dark = power_is_dark(s_power),
-        .usb_absent_known = diagnostic || s_pmic_vbus_known_false,
-        .charging = !diagnostic && s_pmic_charging,
-        .setup_active = s_setup,
-        .access_point_active = wifi_ap_active() || wifi_ap_clients() > 0,
-        .usb_host_active = !diagnostic && link_usb_host_present(),
-        .work_active = app_voice_live_active() || s_talk != TALK_IDLE || s_gen >= 0 || audio_stream_playing() ||
-                       s_srv != SS_IDLE || s_act_own || muse_backend_selected(),
-        .saved_networks = g_settings.wifi_profile_count > 0,
-    };
-}
-
-static void tick_network_power(int64_t t) {
-    if (!s_power_network_ready) {
-        power_network_init(&s_power_network, t);
-        s_power_network_ready = true;
-    }
-    power_network_inputs_t inputs = network_sleep_inputs();
-    power_network_result_t result = power_network_step(&s_power_network, t, &inputs);
-    if (result.checking && wifi_poll_join_expired()) {
-        link_set_wifi_allowed(false);
-        wifi_radio_stop();
-        ESP_LOGI(TAG, "Wi-Fi check: join deadline expired; queued events wait for next cycle");
-    }
-    if (result.action != POWER_NETWORK_NO_ACTION) s_network_transitions++;
-    if (result.action == POWER_NETWORK_RADIO_OFF) {
-        link_set_wifi_allowed(false);
-        wifi_radio_stop();
-        ESP_LOGI(TAG, "Wi-Fi radio paused; next server check in %d s",
-                 (int)((s_power_network.next_check_ms - t) / 1000));
-    } else if (result.action == POWER_NETWORK_RADIO_ON) {
-        wifi_radio_resume(result.checking);
-        if (!s_setup) link_set_wifi_allowed(true);
-        if (result.checking) ESP_LOGI(TAG, "Wi-Fi server check started");
-        else ESP_LOGI(TAG, "Wi-Fi radio resumed");
-    }
 }
 
 static void tick_sleep(int64_t t) {
@@ -326,15 +240,13 @@ void app_tick(void) {
     if (tick_power_off(t)) return;
     tick_ui_timeouts(t);
     app_guide_tick();
-    if (standalone_mcp_enabled()) {
-        standalone_mcp_tick();
-    } else if (!g_settings.toy_mode) {
-        tick_network_power(t);
-        if (tick_recovery()) return;
-    }
+    device_screen_tick();
+    device_speech_tick();
+    voice_tick();
+    standalone_mcp_tick();
+    if (tick_recovery()) return;
     status_tick();
     tick_pickup_sound(t);
-    if (!standalone_mcp_enabled() && !g_settings.toy_mode) tick_connection(t);
     tick_playback(t);
     tick_conversation(t);
     mascot_api_tick();
@@ -392,23 +304,11 @@ bool app_games_flush_safe(void) {
     return !audio_mic_is_open() && !talk_is_listening(s_talk) && !app_voice_live_active() && !waiting_for_reply() && !speech_pose_active();
 }
 
-static bool show_offline(int64_t t) {
-    return !s_online && (s_ever_online ? s_outage : t - s_boot_ms > 20000);
-}
-
-static face_mode_t awake_face_mode(int64_t t) {
+static face_mode_t awake_face_mode(void) {
     if (power_is_asleep(s_power)) return MODE_SLEEP;
-    if (standalone_mcp_enabled() || g_settings.toy_mode) return MODE_IDLE;
-    if (app_voice_live_active()) {
-        if (speech_pose_active()) return MODE_SPEAKING;
-        return audio_mic_is_open() ? MODE_LISTENING : MODE_THINKING;
-    }
-    if (talk_is_listening(s_talk) || audio_mic_is_open()) return MODE_LISTENING;
-    // Pauses in one reply keep its pose; the real PCM envelope still falls to zero.
-    if (speech_pose_active()) return MODE_SPEAKING;
-    if (waiting_for_reply()) return MODE_THINKING;
-    if (show_offline(t) && !s_offline_play) return MODE_OFFLINE;
-    return MODE_IDLE;
+    if (voice_recording()) return MODE_LISTENING;
+    if (voice_transcribing()) return MODE_THINKING;
+    return audio_stream_playing() ? MODE_SPEAKING : MODE_IDLE;
 }
 
 static face_mode_t select_face_mode(face_t *f, int64_t t, bool *debug) {
@@ -424,7 +324,7 @@ static face_mode_t select_face_mode(face_t *f, int64_t t, bool *debug) {
         mode = MODE_SETUP;
     } else {
         face_set_pairing(f, NULL);
-        mode = awake_face_mode(t);
+        mode = awake_face_mode();
     }
     *debug = t < s_debug_until;
     return *debug ? (face_mode_t)s_debug_mode : mode;

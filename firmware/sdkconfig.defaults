@@ -1,4 +1,5 @@
 CONFIG_IDF_TARGET="esp32c6"
+# CONFIG_BT_ENABLED is not set
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
@@ -16,18 +17,6 @@ CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 CONFIG_ESP_TASK_WDT_TIMEOUT_S=10
 
 # Setup runs over Kubik's own Wi-Fi network and a web page: no Bluetooth.
-# Muse Bluetooth is initialized only during encrypted phone pairing.
-CONFIG_BT_ENABLED=y
-CONFIG_BT_NIMBLE_ENABLED=y
-CONFIG_BT_NIMBLE_ROLE_CENTRAL=n
-CONFIG_BT_NIMBLE_ROLE_OBSERVER=n
-CONFIG_BT_NIMBLE_ROLE_BROADCASTER=n
-CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
-CONFIG_BT_NIMBLE_MAX_BONDS=1
-CONFIG_BT_NIMBLE_MSYS_1_BLOCK_COUNT=12
-CONFIG_BT_NIMBLE_MSYS_2_BLOCK_COUNT=12
-CONFIG_BT_NIMBLE_TRANSPORT_ACL_FROM_LL_COUNT=12
-CONFIG_BT_NIMBLE_TRANSPORT_EVT_COUNT=15
 CONFIG_CJSON_NESTING_LIMIT=16
 CONFIG_MBEDTLS_ECP_DP_CURVE25519_ENABLED=y
 # Setup page server: a few phones at most.
@@ -60,8 +49,6 @@ CONFIG_MBEDTLS_POLY1305_C=y
 CONFIG_MBEDTLS_CHACHAPOLY_C=y
 CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=n
 
-# mbedTLS allocations go through tls_mem.c: the incoming record buffer, allocated and freed per record,
-# lives in a reserved slot so a fragmented heap can't break the link mid-speech ("alloc(4461) failed").
 CONFIG_MBEDTLS_CUSTOM_MEM_ALLOC=y
 
 # Keep Wi-Fi throughput code in flash; preserve sleep-specific IRAM placement.
@@ -102,20 +89,9 @@ CONFIG_MBEDTLS_X509_CSR_PARSE_C=n
 CONFIG_MBEDTLS_PEM_WRITE_C=n
 CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
 
-# BLE is used only for low-rate phone pairing. Keep its controller code in
-# flash so it does not consume the wake model's RAM; suspend flash writes
-# while cached BLE code executes (ESP-IDF C6 controller requirement).
-CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY=y
-
 CONFIG_SPI_FLASH_AUTO_SUSPEND=y
 
-# Release idle WS scratch; link_tls serializes TLS calls outside socket waits.
-CONFIG_ESP_WS_CLIENT_ENABLE_DYNAMIC_BUFFER=y
-
-CONFIG_ESP_WS_CLIENT_SEPARATE_TX_LOCK=y
-
-# Six MSS cap the memory held behind a lost microphone segment. Real
-# nonblocking writes avoid select's half-buffer low-water mark (link_tls.c).
+# Six MSS cap the TCP send buffer.
 CONFIG_LWIP_TCP_SND_BUF_DEFAULT=8640
 
 # Project lwIP hook sizes NODELAY records without full-MSS padding.

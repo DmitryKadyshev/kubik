@@ -8,7 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 audio = (ROOT / "firmware/main/audio.c").read_text()
-state = audio[audio.index("static uint8_t *s_ring"):audio.index("static volatile bool s_speech_audible")]
+state = audio[audio.index('#include "audio_ring.h"'):audio.index("static volatile bool s_speech_audible")]
 doze = audio[audio.index("static bool may_doze"):audio.index("static void doze_while_quiet")]
 reader = audio[audio.index("static bool decode_speech_frame"):audio.index("static bool mix_speaker_frame")]
 mock = r'''
@@ -47,10 +47,12 @@ static pthread_cond_t condition = PTHREAD_COND_INITIALIZER;
 static bool decoding, release_decode, restart_started, restart_done;
 static unsigned allocation_limit = RING_BLOCKS, allocations, held, kicks;
 static bool probe_kick;
+static size_t extra_free;
+static size_t heap_caps_get_free_size(unsigned caps) { (void)caps; return extra_free; }
 static int xSemaphoreTake(SemaphoreHandle_t m, int timeout) { return (timeout ? pthread_mutex_lock(m) : pthread_mutex_trylock(m)) == 0; }
 static void xSemaphoreGive(SemaphoreHandle_t m) { assert(!pthread_mutex_unlock(m)); }
 static void *heap_caps_malloc(size_t bytes, int flags) {
-    assert(bytes==RING_BLOCK_BYTES && flags==((allocations%RING_BLOCKS < RING_BLOCKS*2/3 ? MALLOC_CAP_RTCRAM : MALLOC_CAP_INTERNAL)|MALLOC_CAP_8BIT));
+    assert(bytes==RING_BLOCK_BYTES && flags==((held < RING_BLOCKS*2/3 ? MALLOC_CAP_RTCRAM : MALLOC_CAP_INTERNAL)|MALLOC_CAP_8BIT));
     if (allocations++ >= allocation_limit) return NULL;
     held++; return malloc(bytes);
 }
@@ -184,6 +186,27 @@ int main(void) {
     now = s_output_tail.until - 1; assert(!audio_stream_drained());
     now++; assert(audio_stream_drained());
     audio_stream_stop(); ring_release_if_idle(); assert(!s_ring_cap && !s_active);
+    allocations=0; allocation_limit=16; extra_free=32000;
+    assert(audio_tts_begin()==1600);
+    uint8_t part[483]={0};
+    for(int i=0;i<20;i++) {
+        assert(audio_stream_write_ima(part,sizeof part)==480);
+        now+=60000;
+    }
+    assert(!read_speech_frame(samples,mix)); // slow delivery cannot trigger Live deadline
+    for(int i=0;i<20;i++) assert(audio_stream_write_ima(part,sizeof part)==480);
+    for(int i=0;i<80;i++) { assert(read_speech_frame(samples,mix)); output_written(); }
+    assert(!read_speech_frame(samples,mix));
+    assert(audio_stream_write_ima(part,sizeof part)==480);
+    assert(!read_speech_frame(samples,mix));
+    audio_stream_end(); assert(read_speech_frame(samples,mix)); output_written();
+    assert(s_gaps==1 && s_gap_frames==2);
+    audio_stream_stop(); ring_release_if_idle(); assert(!held);
+    allocations=0; extra_free=0;
+    assert(audio_tts_begin()==880);
+    for(int i=0;i<20;i++) assert(audio_stream_write_ima(part,sizeof part)==480);
+    assert(read_speech_frame(samples,mix)); output_written();
+    audio_stream_stop(); ring_release_if_idle(); assert(!held);
     s_doze = true; now = 1000; audio_output_tail_mark(&s_output_tail, now);
     assert(AUDIO_OUTPUT_TAIL_US == 80000);
     assert(!may_doze()); now = s_output_tail.until - 1; assert(!may_doze());

@@ -14,7 +14,7 @@
 
 _Static_assert(LINK_USB_CONFIG_REPLY_CAP > LINK_USB_PAYLOAD_MAX, "shared RX/reply includes input sentinel");
 static SemaphoreHandle_t s_usb_mtx;
-static link_usb_handlers_t s_handlers;
+static usb_config_handler_t s_config;
 typedef struct {
     uint8_t frame[LINK_USB_CONFIG_REPLY_CAP];
     uint8_t type;
@@ -102,19 +102,11 @@ int link_usb_log_vprintf(const char *fmt, va_list ap) {
 
 static void dispatch_frame(uint8_t type, uint8_t *frame, size_t len) {
     frame[len] = 0;
-    if (type == F_HOST_HELLO) {
-        if (s_handlers.on_host_hello) s_handlers.on_host_hello((char *)frame, len);
-    } else if (type == F_CONFIG) {
-        if (!s_handlers.on_config) return;
-        // The handler parses/owns the JSON tree before writing; RX and reply
-        // never overlap in time, so one buffer preserves the full 6 KB reply.
-        char *reply = (char *)frame;
-        s_handlers.on_config(reply, len, reply, LINK_USB_CONFIG_REPLY_CAP);
-        reply[LINK_USB_CONFIG_REPLY_CAP - 1] = 0;
-        if (reply[0]) link_usb_frame(F_CONFIG_REPLY, reply, strlen(reply), NULL, 0);
-    } else if (type == F_JSON || type == F_AUDIO || type == F_BIND) {
-        if (s_handlers.on_routed) s_handlers.on_routed(type, frame, len);
-    }
+    if (type != F_CONFIG || !s_config) return;
+    char *reply = (char *)frame;
+    s_config(reply, len, reply, LINK_USB_CONFIG_REPLY_CAP);
+    reply[LINK_USB_CONFIG_REPLY_CAP - 1] = 0;
+    if (reply[0]) link_usb_frame(F_CONFIG_REPLY, reply, strlen(reply), NULL, 0);
 }
 
 static void parser_header_byte(usb_parser_t *parser, uint8_t byte) {
@@ -126,9 +118,7 @@ static void parser_header_byte(usb_parser_t *parser, uint8_t byte) {
     case 4:
         parser->len |= (size_t)byte << 8;
         parser->received = 0;
-        size_t limit = parser->type == F_CONFIG || parser->type == F_HOST_HELLO
-                           ? LINK_JSON_MAX : LINK_USB_PAYLOAD_MAX;
-        parser->state = parser->len > limit ? 0 : (parser->len ? 5 : 6);
+        parser->state = parser->len > LINK_JSON_MAX ? 0 : (parser->len ? 5 : 6);
         break;
     }
 }
@@ -158,8 +148,12 @@ static void usb_rx_task(void *arg) {
     }
 }
 
-void link_usb_start(const link_usb_handlers_t *handlers) {
-    s_handlers = *handlers;
+bool link_usb_host_present(void) {
+    return usb_serial_jtag_is_connected();
+}
+
+void link_usb_start(usb_config_handler_t handler) {
+    s_config = handler;
     s_usb_mtx = xSemaphoreCreateMutex();
     ESP_ERROR_CHECK(s_usb_mtx ? ESP_OK : ESP_ERR_NO_MEM);
     // Finish lazy table setup before the RX task and application senders can race.

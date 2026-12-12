@@ -35,10 +35,10 @@ _Static_assert(RING_BYTES == 900 * RING_BYTES_PER_MS, "the ring holds 900 ms of 
 #define MIC_CHUNK 240  // frames per read (10 ms); MIC_FRAME_SAMPLES is a whole number of them
 static bool s_duplex;
 static esp_codec_dev_handle_t s_out;
-static uint8_t *s_ring[RING_BLOCKS];
+#include "audio_ring.h"
 static audio_output_tail_t s_output_tail;
 static bool s_output_in_flight;  // last decoded frame may not have reached I2S yet
-static volatile size_t s_ring_cap;
+
 static SemaphoreHandle_t s_ring_lock;  // begin/write on link task; release on speaker task
 static volatile size_t s_rd, s_wr;  // monotonically increasing byte counters
 static volatile bool s_prebuf, s_ended, s_active;
@@ -52,39 +52,25 @@ static portMUX_TYPE s_ring_mux = portMUX_INITIALIZER_UNLOCKED;
 // A stream is one ADPCM sequence; initialize its decoder from the first frame.
 static ima_state_t s_dec;
 static bool s_dec_set;
-static void ring_free_locked(void) {
-    for (int i = 0; i < RING_BLOCKS; i++) { heap_caps_free(s_ring[i]); s_ring[i] = NULL; }
-    s_ring_cap = 0;
-}
-static bool ring_acquire_locked(void) {
-    if (s_ring_cap) return true;
-    // CPU-only ADPCM belongs in LP SRAM; leave ordinary DMA-capable SRAM for Wi-Fi.
-    // Six 1200-byte LP blocks fit beside Live's 3072-byte sender stack.
-    for (int i = 0; i < RING_BLOCKS; i++) {
-        unsigned caps = i < 6 ? MALLOC_CAP_RTCRAM | MALLOC_CAP_8BIT : MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
-        s_ring[i] = heap_caps_malloc(RING_BLOCK_BYTES, caps);
-        if (!s_ring[i]) { ring_free_locked(); return false; }
-    }
-    s_ring_cap = RING_BYTES;
-    return true;
-}
 static void ring_release_if_idle(void) {
     if (!s_ring_cap || (s_active && !(s_ended && s_wr == s_rd))) return;
     if (xSemaphoreTake(s_ring_lock, 0) != pdTRUE) return;
     if (!s_active || (s_ended && s_wr == s_rd)) ring_free_locked();
     xSemaphoreGive(s_ring_lock);
 }
-void audio_stream_begin(void) {
+static unsigned stream_begin(bool http) {
     audio_sfx_quiet();
     xSemaphoreTake(s_ring_lock, portMAX_DELAY);
     bool have = ring_acquire_locked();
+    s_http_speech = http;
+    unsigned window = have && http ? ring_extend_locked() : 800;
     if (!have) ESP_LOGW(TAG, "speech buffer: %d bytes unavailable, largest free %u", RING_BYTES,
                         (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     portENTER_CRITICAL(&s_ring_mux);
     ++s_stream_epoch;
     s_rd = s_wr = 0;
     s_prebuf = true;
-    s_prebuf_bytes = PREBUF_BYTES;
+    s_prebuf_bytes = window * RING_BYTES_PER_MS;
     s_start_deadline_us = 0; s_pending_gap_frames = 0; s_gap_write_at = 0;
     s_gaps = s_gap_frames = s_mix_max_us = 0;
     s_write_max_us = 0;
@@ -95,22 +81,16 @@ void audio_stream_begin(void) {
     s_dec_set = false;
     portEXIT_CRITICAL(&s_ring_mux);
     xSemaphoreGive(s_ring_lock);
-    audio_kick(); // publish first: the higher-priority speaker must observe active on wake
+    audio_kick();
+    return have ? window : 0;
 }
+void audio_stream_begin(void) { stream_begin(false); }
+unsigned audio_tts_begin(void) { return stream_begin(true); }
 static size_t ring_space(void) { return s_ring_cap - (s_wr - s_rd); }
-static void ring_copy(size_t position, uint8_t *linear, size_t bytes, bool into_ring) {
-    for (size_t i = 0; i < bytes;) {
-        size_t off = (position + i) % s_ring_cap;
-        size_t block_offset = off % RING_BLOCK_BYTES;
-        size_t n = RING_BLOCK_BYTES - block_offset;
-        if (n > bytes - i) n = bytes - i;
-        uint8_t *block = s_ring[off / RING_BLOCK_BYTES] + block_offset;
-        if (into_ring) memcpy(block, linear + i, n);
-        else memcpy(linear + i, block, n);
-        i += n;
-    }
-}
 static void ring_put(const uint8_t *src, size_t bytes) {
+    // A fast first 400 ms can start with the normal prebuffer. Slow streams fill the window.
+    if (s_http_speech && s_wr + bytes == 400 * RING_BYTES_PER_MS &&
+        esp_timer_get_time() < s_start_deadline_us - 500000) s_prebuf_bytes = PREBUF_BYTES;
     ring_copy(s_wr, (uint8_t *)src, bytes, true);
     if (!s_wr && bytes) s_start_deadline_us = esp_timer_get_time() + PREBUF_BYTES / RING_BYTES_PER_MS * 1000;
     portENTER_CRITICAL(&s_ring_mux);
@@ -253,7 +233,7 @@ static bool prebuffer_ready(size_t available) {
     if (available >= s_prebuf_bytes || s_ended) return true;
     // A short Live answer may never fill the buffer; do not wait for a provider
     // end marker (the continuous SDK supplies only a later quiet boundary).
-    return !s_played_bytes && available && esp_timer_get_time() >= s_start_deadline_us;
+    return !s_http_speech && !s_played_bytes && available && esp_timer_get_time() >= s_start_deadline_us;
 }
 static void prebuffer_resume(size_t available) {
     s_prebuf = false;
@@ -268,7 +248,7 @@ static bool read_speech_frame_locked(int16_t *samples, int32_t *mix) {
     if (s_prebuf && prebuffer_ready(available)) prebuffer_resume(available);
     if (!s_prebuf && !s_ended && available < FRAME_BYTES) {
         s_prebuf = true;
-        s_prebuf_bytes = REBUF_BYTES;
+        s_prebuf_bytes = s_http_speech ? (s_ring_cap / 480) * 480 : REBUF_BYTES;
         s_gap_write_at = s_wr;
     }
     if (s_prebuf && s_played_bytes) s_pending_gap_frames++;

@@ -1,3 +1,4 @@
+#include "agent_io.h"
 #include "mascot_api.h"
 #include "standalone_mcp.h"
 #include "app_internal.h"
@@ -44,15 +45,24 @@ void mascot_api_command(cJSON *j,const char *type,uint32_t session,char *reply,s
     if(count==COUNT||(n.policy&&count)){xSemaphoreGive(lock);reply_json(reply,cap,id,"busy");return;}
     jobs[count++]=n;xSemaphoreGive(lock);reply_json(reply,cap,id,"queued");
 }
+static bool input_busy(void) {
+    return s_setup || s_menu || s_pair_code[0] || s_power_off_at || !power_is_active(s_power) ||
+        s_talk!=TALK_IDLE || s_srv!=SS_IDLE || s_act_own || s_gen>=0 || audio_mic_is_open() || app_voice_live_active();
+}
+
 void mascot_api_tick(void){
     if(!lock)return;
     int64_t now=esp_timer_get_time()/1000;
     job_t event={0}; const char *status=NULL;int sound=0;
-    bool busy=s_setup||s_menu||s_pair_code[0]||s_power_off_at||!power_is_active(s_power)||s_talk!=TALK_IDLE||s_srv!=SS_IDLE||s_act_own||s_gen>=0||audio_stream_playing()||audio_mic_is_open()||app_voice_live_active();
+    bool playing=audio_stream_playing();
+    bool blocked=input_busy();
+    bool busy=blocked || playing;
     xSemaphoreTake(lock,portMAX_DELAY);
     if(count && standalone_mcp_enabled() && !busy && power_is_active(s_power)) wake(false);
     face_lock();
-    busy=busy||!g_face.mascot_skin||g_face.dark||g_face.menu.k>.01f||g_face.card_n||g_face.power_reaction_t>0||g_face.rub_in.down||g_face.mode==MODE_BOOT||g_face.mode==MODE_SETUP;
+    blocked=blocked || !g_face.mascot_skin || g_face.dark || g_face.menu.k>.01f || g_face.card_n ||
+        g_face.power_reaction_t>0 || g_face.rub_in.down || g_face.mode==MODE_BOOT || g_face.mode==MODE_SETUP;
+    busy=blocked || playing;
     g_face.mascot_overlay.active=0;
     if(count){
         job_t *j=&jobs[0];
@@ -65,6 +75,7 @@ void mascot_api_tick(void){
             s_last_activity=now;
         }
     }
+    if (!blocked) agent_overlay(&g_face.mascot_overlay,playing);
     face_unlock();xSemaphoreGive(lock);
     if(sound)audio_sfx(sound==1?SFX_SETUP_OK:sound==2?SFX_ERROR:SFX_NOTIFY);
     if(status){disp_wake();ack(&event,status);}

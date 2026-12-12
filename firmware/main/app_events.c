@@ -1,3 +1,4 @@
+#include "device_api.h"
 #include "app_lab.h"
 #include "app_journal.h"
 #include "app_internal.h"
@@ -97,7 +98,7 @@ static bool handle_control_event(const app_ev_t *e) {
         handle_boot_long(e);
         return true;
     case EV_SETUP_START:
-        if (standalone_mcp_enabled() || !g_settings.toy_mode) setup_enter((setup_reason_t)e->a);
+        setup_enter((setup_reason_t)e->a);
         return true;
     case EV_PWR_SHORT:
         handle_power_short();
@@ -435,6 +436,7 @@ static void handle_power_reaction(int event) {
 }
 
 void app_handle(const app_ev_t *e) {
+    device_input(e);
     if (e->type == EV_POWER_REACTION) { handle_power_reaction(e->a); return; }
     if (intercept_input(e)) return;
     if (s_power_off_failed && e->type == EV_PWR_SHORT) esp_restart();

@@ -65,7 +65,7 @@ static void protocol(void) {
     expect_error("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"cursor\":\"bad\"}}", 200, -32602);
     cJSON *r = request("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\"}", 200);
     cJSON *data = cJSON_GetObjectItemCaseSensitive(r, "result");
-    assert(cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(data, "tools")) == 5);
+    assert(cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(data, "tools")) == 17);
     cJSON_Delete(r);
 }
 
@@ -152,7 +152,58 @@ static void allocation_failures(void) {
     fail_at = 0; cJSON_InitHooks(NULL);
 }
 
+static void agent_arguments_test(void) {
+    cJSON *j=cJSON_Parse("{\"status\":\"coding\",\"progress\":50}");
+    assert(mcp_tool_arguments_valid("kubik_set_status",j));
+    assert(!mcp_tool_arguments_valid("kubik_speak",j));
+    cJSON_SetNumberValue(cJSON_GetObjectItem(j,"progress"),101);
+    assert(!mcp_tool_arguments_valid("kubik_set_status",j));
+    cJSON_Delete(j);
+    j=cJSON_Parse("{\"text\":\"Ready\",\"emotion\":\"joy\",\"animation\":\"smile\"}");
+    assert(mcp_tool_arguments_valid("kubik_speak",j));
+    assert(!mcp_tool_arguments_valid("kubik_set_status",j));
+    cJSON_AddStringToObject(j,"status","invalid");
+    assert(!mcp_tool_arguments_valid("kubik_speak",j));
+    cJSON_Delete(j);
+    j=cJSON_Parse("{\"id\":\"msg-42\"}");
+    assert(mcp_tool_arguments_valid("kubik_ack_message",j));
+    assert(!mcp_tool_arguments_valid("kubik_next_message",j));
+    assert(!mcp_tool_arguments_valid("kubik_ack_message",NULL));
+    assert(mcp_tool_arguments_valid("kubik_next_message",NULL));
+    cJSON_Delete(j);
+}
+
+static void device_arguments(void) {
+    cJSON *args = cJSON_Parse("{\"text\":\"Hello\",\"notify\":true}");
+    assert(mcp_tool_arguments_valid("kubik_card", args));
+    cJSON_SetValuestring(cJSON_GetObjectItem(args,"text"),"   ");
+    assert(!mcp_tool_arguments_valid("kubik_card", args));
+    cJSON_Delete(args);
+    args = cJSON_Parse("{\"state\":\"sleep\"}");
+    assert(mcp_tool_arguments_valid("kubik_screen",args));
+    assert(!mcp_tool_arguments_valid("kubik_events",args));
+    cJSON_AddNumberToObject(args,"extra",1);
+    assert(!mcp_tool_arguments_valid("kubik_screen",args));
+    cJSON_Delete(args);
+    args = cJSON_Parse("{\"id\":\"speech\"}");
+    assert(mcp_tool_arguments_valid("kubik_speech",args));
+    cJSON_AddNumberToObject(args,"seq",1199);
+    cJSON *final = cJSON_AddBoolToObject(args,"final",false);
+    char packet[1601];
+    memset(packet,'A',1600);
+    packet[1600] = 0;
+    cJSON *data = cJSON_AddStringToObject(args,"data",packet);
+    assert(!mcp_tool_arguments_valid("kubik_speech",args));
+    cJSON_SetBoolValue(final,true);
+    assert(mcp_tool_arguments_valid("kubik_speech",args));
+    data->valuestring[1599] = '=';
+    assert(!mcp_tool_arguments_valid("kubik_speech",args));
+    cJSON_Delete(args);
+}
+
 int main(void) {
+    agent_arguments_test();
+    device_arguments();
     protocol(); malformed(); arguments(); headers(); allocation_failures();
     puts("MCP native: protocol, validation, headers and allocation failures passed");
     return 0;

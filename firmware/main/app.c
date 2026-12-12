@@ -1,3 +1,4 @@
+#include "link_usb.h"
 #include "app_internal.h"
 #include "mascot_api.h"
 #include "power_reaction.h"
@@ -481,9 +482,8 @@ void app_start(void) {
     mascot_api_init();
     app_speech_init();
     app_wake_init();
-    link_handlers_t h;
-    app_protocol_handlers(&h);
-    link_init(&h);
+    link_usb_start(app_usb_config);
+    esp_log_set_vprintf(link_usb_log_vprintf);
     input_init();
     ESP_ERROR_CHECK(xTaskCreate(app_task, "app", 4096, NULL, 6, &s_app_task) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(xTaskCreate(power_task, "power", 3072, NULL, 2, NULL) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);

@@ -10,9 +10,9 @@
 </head>
 <body><main>
 <header class="hero"><canvas id="tess" aria-hidden="true" data-state="idle"></canvas>
-<h1>Connect your agent</h1><p class="sub">Keep Kubik connected by USB while you update its server address.</p></header>
+<h1>Set up Kubik</h1><p class="sub">Keep Kubik connected by USB while you update its settings.</p></header>
 <section class="device-state" aria-labelledby="state-title"><h2 id="state-title">Your Kubik</h2>
-<dl><dt>Device</dt><dd id="device">—</dd><dt>Wi-Fi</dt><dd><span class="chip" id="wifi" data-state="wait">Checking…</span></dd><dt>Agent</dt><dd><span class="chip" id="server" data-state="wait">Checking…</span></dd><dt>Connected over</dt><dd id="transport">—</dd></dl>
+<dl><dt>Device</dt><dd id="device">—</dd><dt>Wi-Fi</dt><dd><span class="chip" id="wifi" data-state="wait">Checking…</span></dd><dt id="agent-status-label">Agent</dt><dd id="agent-status-value"><span class="chip" id="server" data-state="wait">Checking…</span></dd><dt>Connected over</dt><dd id="transport">—</dd></dl>
 <button class="link" id="refresh" type="button">Refresh status</button></section>
 <form id="settings">
 <label for="agent">Agent</label><select id="agent" name="agent"><option value="">Keep current agent</option><option value="OpenClaw">OpenClaw</option><option value="Hermes">Hermes</option></select>
@@ -22,6 +22,19 @@
 <p class="hint">To change Wi-Fi, open Settings → Status → Network on Kubik and follow its two QR steps with your phone.</p>
 <div class="actions"><div><button class="go" id="save" type="submit">Save and connect</button><p id="message" role="status" aria-live="polite"></p></div></div>
 </form>
+<section class="device-state" id="mcp" hidden aria-labelledby="mcp-title">
+<h2 id="mcp-title">Standalone MCP</h2>
+<p id="mcp-state"></p>
+<p class="hint">Use <code id="mcp-url">http://KUBIK_IP:8080/mcp</code> on a trusted local network. Find the IP in Settings → Status → Network on Kubik.</p>
+<button class="go" id="mcp-enable" type="button">Enable Standalone MCP</button>
+<button class="link" id="mcp-disable" type="button" hidden>Disable Standalone MCP</button>
+<div id="mcp-token-box" hidden>
+<label for="mcp-token">New bearer token</label>
+<input id="mcp-token" type="text" readonly autocomplete="off" spellcheck="false">
+<p class="hint">Copy this token into your MCP client. The page cannot retrieve it after you leave.</p>
+</div>
+<p id="mcp-message" role="status" aria-live="polite"></p>
+</section>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -51,6 +64,7 @@ function render(info) {
   $('wifi').dataset.state = info.wifi_connected ? 'ok' : 'off';
   $('server').dataset.state = info.online ? 'ok' : 'off';
   $('transport').textContent = info.via === 'usb' ? 'USB' : info.via === 'wifi' ? 'Wi-Fi' : '—';
+  renderMcp(info);
   if (!loaded) {
     $('url').value = typeof info.url === 'string' ? info.url : '';
     $('agent').value = ['OpenClaw', 'Hermes'].includes(info.agent) ? info.agent : '';
@@ -60,11 +74,11 @@ function render(info) {
 }
 async function refresh() {
   try { render(await request({cmd: 'info'})); return true; }
-  catch { for (const id of ['device','wifi','server','transport']) { $(id).textContent = 'Unavailable'; $(id).dataset.state = id === 'wifi' || id === 'server' ? 'off' : ''; } return false; }
+  catch { for (const id of ['device','wifi','server','transport']) { $(id).textContent = 'Unavailable'; $(id).dataset.state = id === 'wifi' || id === 'server' ? 'off' : ''; } $('mcp').hidden = true; return false; }
 }
 function lock(value) {
   busy = value;
-  for (const id of ['save','refresh','url','agent']) $(id).disabled = value;
+  for (const id of ['save','refresh','url','agent','mcp-enable','mcp-disable']) $(id).disabled = value;
   $('tess').dataset.state = value ? 'trying' : 'idle';
 }
 function agentHint() {
@@ -101,19 +115,57 @@ function validHermesAddress(value) {
   } catch { return false; }
 }
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function waitForConnection(url, agent) {
+async function waitForInfo(matches) {
   const deadline = Date.now() + 30000;
   await pause(2000);
   while (Date.now() < deadline) {
     try {
       const info = await request({cmd: 'info'});
       render(info);
-      if (info.online && info.url === url && (!agent || info.agent === agent)) return true;
+      if (matches(info)) return true;
     } catch { /* USB re-enumerates during the requested restart. */ }
     await pause(1500);
   }
   return false;
 }
+function renderMcp(info) {
+  const supported = info.character === 'Tess' && typeof info.standalone_mcp === 'boolean';
+  const enabled = supported && info.standalone_mcp;
+  $('mcp').hidden = !supported;
+  $('settings').hidden = enabled || info.mcp_only === true;
+  $('agent-status-label').hidden = info.mcp_only === true;
+  $('agent-status-value').hidden = info.mcp_only === true;
+  $('mcp-url').textContent = info.wifi_connected && info.wifi_ip
+    ? `http://${info.wifi_ip}:8080/mcp` : 'http://KUBIK_IP:8080/mcp';
+  $('mcp-enable').hidden = enabled;
+  $('mcp-disable').hidden = !enabled;
+  $('mcp-state').textContent = enabled ? 'Enabled' : 'Disabled';
+}
+async function setMcp(enabled) {
+  if (busy) return;
+  const status = $('mcp-message');
+  const command = {cmd: 'standalone_mcp', enabled};
+  if (enabled) {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    command.token = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  lock(true);
+  status.textContent = 'Saving settings…';
+  try {
+    if (!(await request(command)).reboot_required) throw Error('Restart not confirmed');
+    $('mcp-token').value = command.token || '';
+    $('mcp-token-box').hidden = !enabled;
+    status.textContent = 'Saved. Kubik is restarting…';
+    await request({cmd: 'reboot'}).catch(() => {});
+    const confirmed = await waitForInfo(info => info.standalone_mcp === enabled);
+    status.textContent = confirmed ? (enabled ? 'Standalone MCP enabled.' : 'Standalone MCP disabled.')
+      : 'Settings saved. Restart Kubik and refresh status to confirm.';
+  } catch {
+    status.textContent = 'Saving was not confirmed. Check USB and refresh status.';
+  } finally { lock(false); }
+}
+$('mcp-enable').onclick = () => setMcp(true);
+$('mcp-disable').onclick = () => setMcp(false);
 $('refresh').onclick = async () => {
   if (busy) return;
   lock(true);
@@ -139,7 +191,7 @@ $('settings').onsubmit = async event => {
   try {
     await request(command);
     message('Saved. Kubik is restarting and connecting…');
-    const connected = await waitForConnection(url, agent);
+    const connected = await waitForInfo(info => info.online && info.url === url && (!agent || info.agent === agent));
     completion = connected ? 'done' : 'error';
     message(connected ? 'Connected. Continue on Kubik’s screen.'
       : 'Saved, but connection is not confirmed. Check the server and refresh status. A pairing code may be waiting on Kubik.', !connected);

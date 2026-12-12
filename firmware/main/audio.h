@@ -89,6 +89,7 @@ void audio_mic_status(audio_mic_status_t *status);
 uint32_t audio_mic_dropped_ms(void); // DMA queue overflow, cumulative across capture sessions
 
 // Speech stream (server replies).
+unsigned audio_tts_begin(void);  // usable producer window in ms, zero on allocation failure
 void audio_stream_begin(void);  // drop anything buffered, start prebuffering
 size_t audio_stream_write_ima(const uint8_t *frame, size_t bytes);  // one IMA ADPCM frame (ima_adpcm.h)
 void audio_stream_end(void);  // no more data will come: play out the tail

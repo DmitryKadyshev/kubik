@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tess · Device settings</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10181b;color:#eff8f5;font:16px/1.5 system-ui}
+main{width:min(100%,560px);margin:5vh auto;padding:20px}header,label,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:30px;letter-spacing:-1px;margin:6px 0 20px}small,output{color:#8deacf}
+section,form{padding:22px;border:1px solid #36484d;border-radius:20px;background:#1a262a;margin-bottom:16px}
+input,button,select{font:inherit;border:0;border-radius:10px;padding:12px}
+input,select{width:100%;margin:12px 0 20px;background:#10181b;color:inherit;accent-color:#80e7c7}
+button{background:#80e7c7;color:#102220;font-weight:650;cursor:pointer}button:disabled{opacity:.5}
+.secondary{background:#314145;color:inherit}p{color:#bbcad0;overflow-wrap:anywhere}footer{flex-wrap:wrap}
+#feedback{color:#ffc474}code{overflow-wrap:anywhere}input[type=range]{padding:0}
+#live{margin-top:22px}.remove{justify-content:start}.remove input{width:auto;margin:0}
+#feedback{position:sticky;bottom:8px;background:#10181b}#feedback:not(:empty){padding:12px}
+#testState,#transcript{white-space:pre-wrap}h2{margin:0}h3{margin:24px 0 12px}
+</style>
+<main><header><small>KUBIK / TESS</small><span id="state">Locked</span></header>
+<h1>Device settings</h1>
+<form id="login"><label for="key">Owner token</label>
+<input id="key" type="password" required autocomplete="off" pattern="[a-f0-9]{64}" maxlength="64">
+<button>Connect</button><p>Use the token from USB setup. Connect only on a trusted network. HTTP is unencrypted.</p></form>
+<div id="controls" hidden><section><header><b>Mascot</b><button class="secondary" id="refresh">Refresh</button></header>
+<p id="stats"></p><code id="endpoint"></code></section>
+<form id="settings"><div id="sliders"></div><footer><button>Save settings</button><button type="button" class="secondary" id="lock">Lock</button></footer></form>
+<footer><button id="wink">Test wink</button><button class="secondary" id="sleep">Sleep</button><button class="secondary" id="wake">Wake</button></footer>
+<section id="live"><header><b>Live events</b><button id="listen" class="secondary">Subscribe</button></header>
+<p id="event">Disconnected</p><output id="voiceState"></output><p id="transcript"></p></section>
+<form id="voice"><h2>Voice</h2><p>Keys travel over local HTTP and are stored on Tess. Leave a key blank to retain it. Changing a server requires a new key or explicit removal.</p>
+<div id="providers"></div>
+<label for="language">Recognition language</label>
+<input id="language" maxlength="2" placeholder="Auto or two letters, e.g. ru" pattern="[a-z]{2}">
+<label for="speaker">Voice</label><input id="speaker" required maxlength="48" list="voices">
+<datalist id="voices"><option>alloy</option><option>coral</option><option>nova</option><option>onyx</option><option>sage</option></datalist>
+<label for="speed">Speed (×)</label><input type="number" id="speed" min=".25" max="4" step=".01" required>
+<button>Save voice settings</button></form>
+<section><b>Test saved settings</b>
+<p>Provider charges may apply. Wake Tess first. For STT, press Test STT and hold KEY while speaking for up to 8 seconds. Release to send.</p>
+<button id="sttTest" class="secondary">Test STT</button>
+<p>AI-generated speech · Speech volume must be at least 20.</p>
+<label for="sample">Test phrase</label><input id="sample" value="Hello, this is Tess." maxlength="160">
+<footer><button id="ttsTest">Test TTS</button><button class="secondary" id="checkVoice">Check status</button></footer>
+<p id="testState" role="status"></p></section>
+</div>
+<p role="status" id="feedback"></p></main>
+<script>
+const el=id=>document.getElementById(id)
+let token=''
+const fields={brightness:'Brightness',volume:'Speech volume',ui_volume:'Interface volume'}
+for(const [id,title] of Object.entries(fields)){
+ el('sliders').insertAdjacentHTML('beforeend',`<label for="${id}">${title}<output id="${id}Value"></output></label><input id="${id}" type="range" min="${id==='brightness'?10:0}" max="${id==='brightness'?255:100}">`)
+ el(id).oninput=()=>el(id+'Value').value=el(id).value
+}
+function lock(){
+ disconnect();saved=null
+ el('voice').reset();el('sample').value=el('sample').defaultValue
+ for(const id of ['testState','voiceState','transcript'])el(id).textContent=''
+ token='';el('key').value='';el('controls').hidden=true;el('login').hidden=false
+ el('state').textContent='Locked';el('feedback').textContent=''
+}
+async function request(path,data){
+ const r=await fetch('/api/v1/'+path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(6000)})
+ if(r.status===401){lock();throw Error('Check your owner token.')}
+ if(r.status===409)throw Error('Device busy or unavailable. Check the screen, provider and volume.')
+ if(!r.ok)throw Error('Request failed ('+r.status+'). Refresh and try again.')
+ return r.json()
+}
+async function refresh(){
+ const s=await request('status')
+ for(const id in fields){el(id).value=s[id];el(id).oninput()}
+ el('stats').textContent=`Battery ${s.battery_pct}% · Screen ${s.screen} · ${Math.round(s.heap/1024)} KiB free`
+ el('endpoint').textContent=location.origin+'/mcp'
+ el('state').textContent='Connected';el('controls').hidden=false;el('login').hidden=true
+}
+function bind(id,action){
+ const target=el(id)
+ target.addEventListener(target.tagName==='FORM'?'submit':'click',async e=>{
+  e.preventDefault()
+  const buttons=document.querySelectorAll('button')
+  buttons.forEach(b=>b.disabled=true)
+  el('feedback').textContent=''
+  try{el('feedback').textContent=await action()||''}catch(err){el('feedback').textContent=err.message}
+  finally{buttons.forEach(b=>b.disabled=false)}
+ })
+}
+bind('login',async()=>{token=el('key').value;el('key').value='';showVoice(await request('voice'));await refresh()})
+bind('lock',lock);bind('refresh',refresh)
+bind('settings',async()=>{
+ const values=Object.fromEntries(Object.keys(fields).map(k=>[k,+el(k).value]))
+ await request('settings',values);await refresh();return 'Settings applied.'
+})
+bind('wink',async()=>{await request('animate',{id:'web-'+Date.now(),animation:'wink',duration_ms:1500});return 'Wink queued. The screen must be awake.'})
+for(const state of ['wake','sleep'])bind(state,async()=>{await request('screen',{state});return 'Screen command queued. Refresh to check.'})
+const openai='https://api.openai.com/v1'
+const kinds=['stt','tts']
+let subscription, saved
+for(const k of kinds){
+ const title=k==='stt'?'Speech recognition · STT':'Speech synthesis · TTS'
+ el('providers').insertAdjacentHTML('beforeend',`<h3>${title}</h3>
+ <label for="${k}Provider">Provider</label><select id="${k}Provider">
+ <option value="off">Disabled</option><option value="openai">OpenAI</option><option value="custom">OpenAI-compatible</option></select>
+ <label for="${k}Base">Base URL</label><input id="${k}Base" type="url" maxlength="128" placeholder="http://server:8000/v1">
+ <label for="${k}Model">Model</label><input id="${k}Model" required maxlength="64">
+ <label for="${k}Key">API key</label><input id="${k}Key" type="password" maxlength="256" autocomplete="new-password">
+ <label class="remove"><input type="checkbox" id="${k}Clear">Remove saved key</label>`)
+ el(k+'Provider').onchange=()=>{
+  const mode=el(k+'Provider').value, base=el(k+'Base')
+  base.readOnly=mode!=='custom';base.required=mode==='custom'
+  base.value=mode==='openai'?openai:mode==='off'?'':saved[k].base===openai?'':saved[k].base
+  el(k+'Key').value=''
+ }
+}
+function showVoice(config){
+ saved=config
+ for(const k of kinds){
+  const v=config[k]
+  el(k+'Provider').value=!v.base?'off':v.base===openai?'openai':'custom'
+  el(k+'Provider').onchange()
+  el(k+'Model').value=v.model
+  el(k+'Key').placeholder=v.has_key?'Saved · hidden':'Not set'
+  el(k+'Clear').checked=false
+ }
+ el('speaker').value=config.voice;el('language').value=config.language;el('speed').value=config.speed/100
+}
+bind('voice',async()=>{
+ const v={voice:el('speaker').value,language:el('language').value,speed:Math.round(el('speed').value*100)}
+ for(const k of kinds){
+  const value=el(k+'Key').value, clear=el(k+'Clear').checked
+  const p=v[k]={base:el(k+'Base').value.replace(/\/+$/,''),model:el(k+'Model').value}
+  if(clear && value)throw Error('Choose a new key or removal.')
+  if(clear || value)p.key=value
+  if(saved[k].has_key && p.base!==saved[k].base && !('key' in p))throw Error('Enter a new key or select Remove saved key.')
+ }
+ showVoice(await request('voice',v))
+ return 'Voice settings saved.'
+})
+async function voiceStatus(){
+ const s=await request('voice/status')
+ if(!token)return
+ el('voiceState').textContent=s.state
+ el('transcript').textContent=s.transcript
+ el('testState').textContent=s.state+(s.transcript?' · '+s.transcript:'')
+}
+function disconnect(){
+ subscription?.abort();subscription=null
+ el('listen').textContent='Subscribe';el('event').textContent='Disconnected'
+}
+async function receive(reader,controller){
+ const decode=new TextDecoder()
+ let pending=''
+ try{
+  while(subscription===controller){
+   const {value,done}=await reader.read()
+   if(done)break
+   pending+=decode.decode(value,{stream:true})
+   const chunks=pending.split('\n\n');pending=chunks.pop()
+   for(const chunk of chunks){
+    if(!chunk.startsWith('event: '))continue
+    const [event,data]=chunk.split('\n')
+    const message=JSON.parse(data.slice(6))
+    el('event').textContent=message.type||'Connected'
+    if(event==='event: voice')await voiceStatus()
+   }
+  }
+ }catch{}finally{if(subscription===controller)disconnect()}
+}
+async function connect(){
+ if(subscription)return
+ const controller=subscription=new AbortController()
+ const timer=setTimeout(()=>controller.abort(),6000)
+ try{
+  const r=await fetch('/api/v1/events/stream',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
+  if(!r.ok)throw Error('Event stream unavailable. Close another subscription and retry.')
+  el('listen').textContent='Disconnect'
+  receive(r.body.getReader(),controller)
+ }catch(e){disconnect();throw e}finally{clearTimeout(timer)}
+}
+bind('listen',()=>subscription?disconnect():connect())
+bind('checkVoice',voiceStatus)
+bind('sttTest',async()=>{
+ if(!saved.stt.base)throw Error('Save an STT provider first.')
+ await connect()
+ await request('screen',{state:'wake'})
+ el('testState').textContent='Hold KEY on Tess and speak. Release to transcribe.'
+})
+bind('ttsTest',async()=>{
+ if(!saved.tts.base)throw Error('Save a TTS provider first.')
+ await connect()
+ await request('say',{text:el('sample').value})
+ return 'Speech requested.'
+})
+addEventListener('pagehide',lock)
+</script></html>

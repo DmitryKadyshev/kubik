@@ -70,14 +70,14 @@ static bool valid_initialize(const cJSON *params) {
 static cJSON *tool_result(const char *name, cJSON *args, mcp_tool_fn call, void *ctx) {
     // Reserve all JSON nodes and the maximum output string before a side effect.
     cJSON *data = cJSON_Parse("{\"content\":[{\"type\":\"text\",\"text\":\"\"}],\"isError\":false}");
-    char *storage = cJSON_malloc(512);
+    char *storage = cJSON_malloc(MCP_RESULT_CAP);
     if (!data || !storage) { cJSON_Delete(data); cJSON_free(storage); return NULL; }
     cJSON *text = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(data, "content"), 0), "text");
     cJSON_free(text->valuestring);
     text->valuestring = storage;
     storage[0] = 0;
-    bool ok = call && call(name, args, storage, 512, ctx);
-    storage[511] = 0;
+    bool ok = call && call(name, args, storage, MCP_RESULT_CAP, ctx);
+    storage[MCP_RESULT_CAP-1] = 0;
     cJSON_SetBoolValue(cJSON_GetObjectItemCaseSensitive(data, "isError"), !ok);
     return data;
 }

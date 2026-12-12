@@ -23,12 +23,12 @@ bool talk_is_listening(talk_state_t state) { return listening || state == TALK_H
 bool power_is_active(power_state_t state) { return state == PWR_AWAKE || state == PWR_DIMMED; }
 bool app_games_flush_safe(void);
 
-/* PRODUCTION_GAMES_AVAILABLE */
 
-typedef struct { unsigned init_calls; uint8_t progress; uint32_t sky; } face_t;
-typedef struct { uint8_t tess_progress; uint32_t sky_progress; } settings_t;
+typedef struct { unsigned init_calls; uint8_t progress; uint32_t sky; bool mascot_skin; } face_t;
+typedef struct { uint8_t tess_progress; uint32_t sky_progress; bool mascot_skin; } settings_t;
 static face_t g_face;
 static settings_t g_settings;
+/* PRODUCTION_GAMES_AVAILABLE */
 static unsigned sequence;
 static unsigned initialized_at, restored_at;
 
@@ -51,6 +51,7 @@ static void reset_availability(void) {
 
 static void test_game_availability_is_live_and_preemptible(void) {
     reset_availability(); assert(app_games_available());
+    g_face.mascot_skin = true; assert(!app_games_available()); g_face.mascot_skin = false;
     s_online = false; assert(!app_games_available());
     s_offline_play = true; assert(app_games_available());
     mic_open = true; assert(!app_games_available()); mic_open = false;

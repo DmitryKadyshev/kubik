@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix="kubik-state-") as tmp:
 
     # Exercise the production native-game eligibility and boot restore helpers.
     runtime = (ROOT / "firmware/main/app_runtime.c").read_text()
-    availability = runtime[runtime.index("static bool speech_pose_active("):runtime.index("static bool show_offline(")]
+    availability = runtime[runtime.index("static bool speech_pose_active("):runtime.index("static face_mode_t awake_face_mode(")]
     assert "bool app_games_available(void)" in availability
     app_face_inputs = runtime[runtime.index("void app_face_inputs("):]
     assert app_face_inputs.index("tess_games_set_available") < app_face_inputs.index("select_face_mode")
@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix="kubik-state-") as tmp:
 
     # Run the production idle policy as well as the transition table.
     runtime = (ROOT / "firmware/main/app_runtime.c").read_text()
-    policy = runtime[runtime.index("static bool activity_pending("):runtime.index("static power_network_inputs_t network_sleep_inputs(")]
+    policy = runtime[runtime.index("static bool activity_pending("):runtime.index("static void tick_sleep(")]
     policy += runtime[runtime.index("static void tick_sleep("):runtime.index("// The app task's tick:")]
     events = (ROOT / "firmware/main/app_events.c").read_text()
     policy += events[events.index("static void handle_cron_event("):events.index("static void handle_welcome_event(")]
@@ -119,7 +119,7 @@ with tempfile.TemporaryDirectory(prefix="kubik-state-") as tmp:
                     "firmware/main/app_mailbox.c", "-o", post_exe], cwd=ROOT, check=True)
     subprocess.run([post_exe], cwd=ROOT, check=True)
 
-    dispatch = events[events.index("// A screen that went dark on its own"):]
+    dispatch = events[events.index("// A screen that went dark on its own"):events.index("static void handle_power_reaction(")] + dispatch
     dark_c = Path(tmp) / "dark.c"
     dark_c.write_text((ROOT / "firmware/sim/app_dark_input_test.c").read_text().replace("/* PRODUCTION_EVENTS */", event_enum).replace("/* PRODUCTION_DISPATCH */", dispatch).replace("/* PRODUCTION_TOUCH */", events[events.index("static bool is_touch_event("):events.index("static void handle_link_down(")]))
     dark_exe = str(Path(tmp) / "dark-test")

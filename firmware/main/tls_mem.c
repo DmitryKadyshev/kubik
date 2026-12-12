@@ -2,6 +2,7 @@
 // Reserve one 1 KB TX scratch slot and one full RX record before audio starts;
 // other TLS allocations use the internal heap.
 #include <stdatomic.h>
+#include <stdlib.h>
 #include <string.h>
 #include "esp_heap_caps.h"
 #include "esp_log.h"

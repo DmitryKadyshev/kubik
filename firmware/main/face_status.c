@@ -63,14 +63,35 @@ static void device(const device_status_t *st, scene_t *s) {
     const char *values[] = {"ESP32-C6", st->hostname, st->mac};
     rows(s, labels, values, NULL);
 }
-static void agent(const device_status_t *st, scene_t *s) {
+#ifdef KUBIK_MCP_ONLY
+static const char *const pages[] = {"Network", "Device", "MCP"};
+static const char *const endpoint_label = "MCP endpoint";
+static const char *const empty_endpoint = "Unavailable";
+static const char *const endpoint_states[] = {"Unavailable", "Available"};
+#else
+static const char *const pages[] = {"Network", "Device", "Agent"};
+static const char *const endpoint_label = "Server address";
+static const char *const empty_endpoint = "Automatic LAN discovery";
+static const char *const endpoint_states[] = {"Not connected", "Connected"};
+#endif
+
+static void endpoint_hero(const device_status_t *st, scene_t *s) {
+#ifdef KUBIK_MCP_ONLY
+    hero(s, ICON_BRAIN, st->agent ? UI_ACCENT : UI_MUTED, "Standalone MCP", UI_TEXT,
+         st->agent ? "Endpoint available" : "Check Wi-Fi and USB setup", 336);
+#else
     bool wifi = !strcmp(st->route, "wifi"), usb = !strcmp(st->route, "usb");
     hero(s, st->agent ? ICON_BRAIN : ICON_UNPLUG, st->agent ? UI_ACCENT : UI_ERROR,
-         st->agent ? "Connected" : "Not connected", UI_TEXT,
+         endpoint_states[st->agent], UI_TEXT,
          wifi ? "Server over Wi-Fi" : usb ? "Server over USB" : "No server link", 336);
+#endif
+}
+
+static void agent(const device_status_t *st, scene_t *s) {
+    endpoint_hero(st, s);
     card(s, DETAIL_Y, 96);
-    sc_label(s, TXT_CAPTION, "Server address", ROW_X, 224, -1, UI_MUTED, 1);
-    const char *at = st->url[0] ? st->url : "Automatic LAN discovery";
+    sc_label(s, TXT_CAPTION, endpoint_label, ROW_X, 224, -1, UI_MUTED, 1);
+    const char *at = st->url[0] ? st->url : empty_endpoint;
     for (int i = 0; i < 4 && *at; i++) {
         float y = 256 + i * 26;
         size_t n = label_prefix(TXT_CAPTION, at, 159, ROW_RIGHT - ROW_X, "");
@@ -87,13 +108,12 @@ void draw_status(const device_status_t *st, scene_t *s) {
         chip = st->connected ? "Connected" : st->radio ? "Not connected" : "Radio sleeping";
         color = st->connected ? UI_ACCENT : st->radio ? UI_ERROR : UI_MUTED;
     } else if (page == 2) {
-        chip = st->agent ? "Connected" : "Not connected";
+        chip = endpoint_states[st->agent];
         color = st->agent ? UI_ACCENT : UI_ERROR;
     }
     ui_header(s, "Status", chip, color);
     int first = s->n;
     (page == 0 ? network : page == 1 ? device : agent)(st, s);
-    static const char *const pages[] = {"Network", "Device", "Agent"};
     ui_segments(s, PAGER_Y, pages, 3, page);
     ui_enter(s, first, st->enter);
 }
