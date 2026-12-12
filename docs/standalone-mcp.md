@@ -1,13 +1,13 @@
 # Standalone MCP: P0 development profile
 
-Branch: [feature/kubik-standalone-mcp](https://github.com/DmitryKadyshev/kubik/tree/feature/kubik-standalone-mcp).
+Branch `feature/kubik-standalone-mcp-microsd`
 See [agent integration](tess-agent.md) and the [agent prompt](tess-agent-prompt.md).
 
 This is experimental Tess firmware with our Mascot face in place of the tesseract.
 Tess with the modified Mascot face is the only supported target for this branch.
 Plush is deprecated for Standalone MCP.
 
-Tess serves the settings page at `http://KUBIK_IP:8080/`, seventeen tools at
+Tess serves the settings page at `http://KUBIK_IP:8080/`, eighteen tools at
 `/mcp` and the matching REST operations below. Enable Standalone MCP over USB
 first. All three are unavailable during Wi-Fi setup and while disabled.
 Only the HTML is public. Enter the owner token to read or change settings.
@@ -33,10 +33,12 @@ requires the owner Bearer token. MCP rejects all Origin headers.
 | POST card | kubik_card | `{"text":"Task complete","notify":true}` wakes the display. Up to 1023 UTF-8 bytes |
 | POST speech | kubik_speech | One audio packet or just its ID to stop |
 | POST say | kubik_say | Synthesize text with the configured provider |
+| GET storage | kubik_storage_status | Card status, selected mode, active store, capacity, fallback reason |
 | GET voice/status | kubik_voice_status | State, revision and latest transcript |
 
 See [Voice and live events](standalone-voice.md) for provider configuration,
 KEY recording, streaming playback and the authenticated SSE subscription.
+[Storage](standalone-storage.md) covers the optional card, TTS preload and authenticated maintenance endpoints.
 The settings and stream routes are REST-only.
 
 REST POST uses JSON with the same arguments as tools/call. Pass
@@ -203,5 +205,5 @@ verifies/packages the Tess USB images, and emits SHA256SUMS plus commit ID.
 P0 is not complete until the SDK comparison PoC, actual MCP-client integration,
 HTTP-server lifecycle/load tests, Mascot scheduler regression tests and hardware
 checks have passed. See the [transport decision](architecture/standalone-mcp-transport.md).
-Future work includes SD WAV storage, voice claim/reply and audited MCP
+Future work includes longer STT recording to SD, voice claim/reply and audited MCP
 Events delivery. P2 is secure provisioning/HTTPS and product integration.

@@ -84,6 +84,13 @@ The newest 16 pending events fit in the queue. Older events may be lost under
 backpressure. Reconnect after network loss and use GET /api/v1/events for the
 last eight inputs. This is a separate REST stream. MCP /mcp stays stateless.
 
+## Optional preload
+
+In Auto and SD preferred modes a writable [microSD](standalone-storage.md)
+receives the complete TTS response before the speaker starts. RAM mode and
+devices without usable cards retain adaptive streaming. This applies to
+`kubik_speak`, `kubik_say` and Test TTS. KEY still records in RAM.
+
 ## Playback diagnostics
 
 After a provider request, read `diag` from `kubik_voice_status` or
@@ -103,7 +110,8 @@ is included in diagnostics.
   `total_ms` covers the request through playback. Audio counters are zero for STT.
 
 TTS uses a 30-second network operation timeout. STT retains 10 seconds.
-The worker checks a 60-second deadline between blocking operations.
+The worker checks a 60-second deadline between blocking network operations.
+SD verification and local playback have independent 15- and 60-second budgets.
 HTTPS TTS reserves a contiguous 17 KiB TLS receive workspace after the
 handshake and releases it after cleanup. TLS code 32512 indicates an
 allocation failure. The TTS window grows in RAM up to 1600 ms, subject to a 24 KiB reserve for
@@ -112,7 +120,6 @@ and underruns require a full window. EOF releases shorter buffered tails.
 
 ## TODO
 
-- [ ] Compare adaptive streaming against full download to microSD for longer
-  replies. Measure delay, interruptions and peak memory use.
+- [ ] Stress-test long TTS replies and slow cards under simultaneous UI load.
 - [ ] Evaluate microSD storage for extending STT recording from 8 to 60 seconds
   or more, including behavior when the card is missing or full.
