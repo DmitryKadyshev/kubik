@@ -52,7 +52,13 @@ Omit `key` to retain it, send an empty string to remove it. Exclude read-only
 POST `/api/v1/say` or call `kubik_say` with `{"text":"Hello"}` (up to 480 UTF-8
 bytes). Acceptance queues the request. GET `/api/v1/voice/status` or call
 `kubik_voice_status` for state, revision and last transcript. Only one voice
-operation runs at once. The microphone cannot be opened through a LAN request.
+operation runs at once. Accepted TTS publishes `queued` before `speaking`.
+`state` is the latest reported phase or outcome, not the admission lock.
+`busy` and `engine_state` expose the actual local voice state
+(`idle`, `config`, `prepared`, `record`, `stt`, `tts`, `finished`).
+After an error, wait for `busy: false` before another request. A false value
+does not guarantee admission if menus, power, volume or external audio prevent it.
+The microphone cannot be opened through a LAN request.
 
 Tess sends a multipart POST to `/audio/transcriptions` with a mono 8 kHz
 PCM16 WAV file, model and optional language. Return JSON with a nonempty

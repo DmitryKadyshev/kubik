@@ -137,6 +137,8 @@ int main(void) {
     release(); // loss of power before unlink
     sd_card_boot();
     assert(access(AUDIO+3,F_OK) && vol.writable);
+    check_network_failure(false);
+    check_network_failure(true);
     check_request(8192,true,true);
     check_request(8193,true,false);
     bad_write=true;

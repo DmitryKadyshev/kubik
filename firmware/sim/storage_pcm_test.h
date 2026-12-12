@@ -15,10 +15,14 @@ typedef esp_http_client_config_t *esp_http_client_handle_t;
 enum { HTTP_EVENT_ON_HEADER=1,HTTP_METHOD_POST,esp_crt_bundle_attach,ESP_ERR_NOT_SUPPORTED };
 static unsigned requests,played;
 static int left;
-static bool closed,expect_sd;
+static bool closed,expect_sd,header_failure,header_timeout;
 static int64_t tick;
 static int64_t esp_timer_get_time(void) { return tick+=100; }
 static int esp_http_client_fetch_headers(esp_http_client_handle_t c) {
+    if (header_failure) {
+        if (header_timeout) tick+=60000001;
+        return -1;
+    }
     esp_http_client_event_t e={HTTP_EVENT_ON_HEADER,"Content-Type","audio/pcm",c->user_data};
     return c->event_handler(&e);
 }
@@ -34,7 +38,7 @@ static int esp_http_client_read(esp_http_client_handle_t c,char *p,int n) {
 #define esp_http_client_cleanup(c) (closed=true)
 #define esp_http_client_is_complete_data_received(c) (!left)
 #define esp_http_client_get_status_code(c) 200
-#define esp_http_client_get_errno(c) ((void)c,0)
+#define esp_http_client_get_errno(c) ((void)c,header_failure?113:0)
 #define esp_http_client_get_and_clear_last_tls_error(c,t,f) ((void)(f),0)
 #define esp_http_client_write(c,d,n) ((void)(c),(n))
 #define esp_http_client_set_header(c,k,v) 0
@@ -69,4 +73,17 @@ static void check_request(int bytes,bool sd,bool success) {
     assert(requests==1 && closed && diag.sd==sd && success==!error);
     assert((played>0)==success && !storage_bus_requested());
     assert(access(AUDIO+3,F_OK)!=0);
+}
+
+static void check_network_failure(bool timeout) {
+    closed=false;
+    played=requests=0;
+    header_failure=true;
+    header_timeout=timeout;
+    voice_diag_t diag;
+    assert(!strcmp(voice_request("Test",NULL,0,&diag),"network_error"));
+    assert(requests==1 && closed && diag.sd && !played && !storage_bus_requested());
+    assert(!strcmp(diag.stage,timeout?"deadline":"headers") && diag.socket_error==113);
+    assert(access(AUDIO+3,F_OK)!=0);
+    header_failure=header_timeout=false;
 }

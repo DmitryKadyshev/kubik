@@ -76,10 +76,14 @@ void voice_status(char *out,size_t cap) {
     memcpy(text,last,sizeof text);
     const char *name = phase;
     unsigned seq = revision;
+    int engine = atomic_load(&state);
     voice_diag_t diag=last_diag;
     portEXIT_CRITICAL(&status_lock);
+    static const char *const engines[] = {"idle","config","prepared","record","stt","tts","finished"};
     cJSON *j = cJSON_CreateObject();
     if (!j || !cJSON_AddStringToObject(j,"state",name) || !cJSON_AddNumberToObject(j,"revision",seq) ||
+        !cJSON_AddBoolToObject(j,"busy",engine!=IDLE) ||
+        !cJSON_AddStringToObject(j,"engine_state",engines[engine]) ||
         !cJSON_AddStringToObject(j,"transcript",text) || !add_diagnostics(j,&diag) || !cJSON_PrintPreallocated(j,out,cap,false))
         snprintf(out,cap,"{\"state\":\"unavailable\"}");
     cJSON_Delete(j);
@@ -146,7 +150,12 @@ bool voice_prepare(const char *text) {
     return true;
 }
 
-void voice_commit(void) { state=PREPARED; }
+void voice_commit(void) {
+    // Publish before handing ownership to the app task, which may immediately
+    // start the worker. The previous operation's result is no longer current.
+    publish("queued",NULL);
+    state=PREPARED;
+}
 
 bool voice_say(const char *text) {
     if (!available() || !voice_prepare(text)) return false;

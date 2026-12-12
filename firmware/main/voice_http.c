@@ -225,12 +225,15 @@ static const char *receive(client_t c,bool speech,bool *pcm,char *out,size_t cap
 static void diagnose(client_t c,const char *error) {
     stats->total_ms=elapsed_ms();
     if (!error) { stats->stage="done"; return; }
-    if (timed_out()) { stats->stage=voice_cancelled() ? "cancelled" : "deadline"; return; }
-    if (strcmp(stats->stage,"read") && strcmp(stats->stage,"headers") && strcmp(stats->stage,"send")) return;
-    stats->socket_error=esp_http_client_get_errno(c);
-    int flags=0;
-    esp_err_t tls=esp_http_client_get_and_clear_last_tls_error(c,&stats->tls,&flags);
-    if (!stats->tls && tls!=ESP_ERR_NOT_SUPPORTED) stats->tls=tls;
+    // A blocking HTTP operation can fail just as the overall deadline expires.
+    // Keep its socket/TLS diagnostics before changing the visible stage.
+    if (!strcmp(stats->stage,"read") || !strcmp(stats->stage,"headers") || !strcmp(stats->stage,"send")) {
+        stats->socket_error=esp_http_client_get_errno(c);
+        int flags=0;
+        esp_err_t tls=esp_http_client_get_and_clear_last_tls_error(c,&stats->tls,&flags);
+        if (!stats->tls && tls!=ESP_ERR_NOT_SUPPORTED) stats->tls=tls;
+    }
+    if (timed_out()) stats->stage=voice_cancelled() ? "cancelled" : "deadline";
 }
 
 static const char *transfer(const char *text,char *out,size_t cap) {
