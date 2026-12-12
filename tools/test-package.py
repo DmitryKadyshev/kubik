@@ -353,6 +353,7 @@ def check_character_symbols():
     assert {'standalone_mcp_tick', 'mcp_rpc_process', 'app_usb_config', 'agent_command', 'agent_input'} <= symbols
     image = (BUILD / 'kubik.bin').read_bytes()
     assert b'/probe/audio/' not in image and b'local-probe' not in image
+    assert b'sd-fixture-5s' not in image
     assert not any(name.startswith(('link_ws_', 'esp_websocket_client_', 'muse_backend_', 'devkey_'))
                    or name == 'link_init' for name in symbols)
     # Native HTTPS TTS needs a full RX record even after the playback ring grows.

@@ -102,6 +102,7 @@ void audio_stream_timing(uint32_t *mix_us, uint32_t *write_us);
 // Microphone ADC/RX power follows PTT separately.
 void audio_doze(bool doze);
 void audio_kick(void);  // a sound, speech or the microphone is about to start: end a doze at once
+uint32_t audio_stream_started_ms(void); // monotonic time of first decoded speaker frame
 uint32_t audio_stream_played_ms(void);
 
 float audio_spk_level(void);  // level of what is audible now, 0..1

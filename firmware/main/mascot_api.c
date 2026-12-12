@@ -28,7 +28,7 @@ static void ack(job_t *j,const char *status){if(j->session){char out[128];reply_
 void mascot_api_init(void){lock=xSemaphoreCreateMutex();}
 void mascot_api_command(cJSON *j,const char *type,uint32_t session,char *reply,size_t cap){
     const char *id=strval(j,"id");
-    if(!strcmp(type,"mascot.capabilities")){snprintf(reply,cap,"{\"t\":\"mascot.capabilities\",\"version\":1,\"queue\":4,\"max_ms\":60000,\"actions\":[\"wink\",\"yawn\",\"look\",\"roll\",\"sneeze\",\"hiccup\",\"puff\",\"smile\"],\"features\":[\"emotion\",\"gaze\",\"text\",\"progress\",\"sound\",\"cancel\",\"status\"]}");return;}
+    if(!strcmp(type,"mascot.capabilities")){snprintf(reply,cap,"{\"t\":\"mascot.capabilities\",\"version\":1,\"queue\":4,\"max_ms\":60000,\"actions\":[\"wink\",\"yawn\",\"look\",\"roll\",\"sneeze\",\"hiccup\",\"puff\",\"smile\"],\"features\":[\"emotion\",\"gaze\",\"text\",\"progress\",\"sound\",\"cancel\",\"status\",\"storage\"]}");return;}
     if(!lock){reply_json(reply,cap,"","unavailable");return;}
     if(!strcmp(type,"mascot.status")){xSemaphoreTake(lock,portMAX_DELAY);snprintf(reply,cap,"{\"t\":\"mascot.status\",\"queued\":%u,\"active\":\"%s\"}",count,count&&jobs[0].started?jobs[0].id:"");xSemaphoreGive(lock);return;}
     if(!valid_id(id)){reply_json(reply,cap,"","invalid");return;}

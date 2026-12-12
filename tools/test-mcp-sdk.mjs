@@ -13,7 +13,7 @@ const transport = new StreamableHTTPClientTransport(url, { requestInit: { header
 await client.connect(transport);
 try {
     const listing = await client.listTools();
-    assert.equal(listing.tools.length, 17);
+    assert.equal(listing.tools.length, 18);
     assert(listing.tools.some(tool => tool.name === 'kubik_animate'));
     const status = await client.callTool({ name: 'kubik_get_status', arguments: {} });
     assert.equal(JSON.parse(status.content[0].text).device, 'kubik-native');

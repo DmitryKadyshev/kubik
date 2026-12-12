@@ -26,6 +26,14 @@ button{background:#80e7c7;color:#102220;font-weight:650;cursor:pointer}button:di
 <footer><button id="wink">Test wink</button><button class="secondary" id="sleep">Sleep</button><button class="secondary" id="wake">Wake</button></footer>
 <section id="live"><header><b>Live events</b><button id="listen" class="secondary">Subscribe</button></header>
 <p id="event">Disconnected</p><output id="voiceState"></output><p id="transcript"></p></section>
+<section id="storage"><header><b>Storage</b><button class="secondary" id="sdRefresh">Refresh</button></header>
+<p id="sdInfo" style="white-space:pre-line" aria-live="polite"></p>
+<label for="sdMode">Storage mode</label><select id="sdMode"><option value="auto">Auto</option>
+<option value="ram">RAM</option><option value="sd">SD preferred</option></select>
+<footer><button id="sdSave">Save mode</button><button class="secondary" id="rescan">Rescan</button>
+<button class="secondary" id="test">Test card</button><button class="secondary" id="unmount">Unmount</button>
+<button class="secondary" id="cleanup">Clear temporary files</button></footer>
+<small>Wait for Unmounted before removing the card. Rescan after inserting it.</small></section>
 <form id="voice"><h2>Voice</h2><p>Keys travel over local HTTP and are stored on Tess. Leave a key blank to retain it. Changing a server requires a new key or explicit removal.</p>
 <div id="providers"></div>
 <label for="language">Recognition language</label>
@@ -70,8 +78,30 @@ async function refresh(){
  for(const id in fields){el(id).value=s[id];el(id).oninput()}
  el('stats').textContent=`Battery ${s.battery_pct}% · Screen ${s.screen} · ${Math.round(s.heap/1024)} KiB free`
  el('endpoint').textContent=location.origin+'/mcp'
+ await storageInfo()
  el('state').textContent='Connected';el('controls').hidden=false;el('login').hidden=true
 }
+async function storageInfo(s){
+ s=s||await request('storage')
+ const detail=s.mounted?('Filesystem: '+s.filesystem+'\nCapacity: '+(s.capacity_bytes/2**30).toFixed(2)+' GiB · Free: '+(s.free_bytes/2**30).toFixed(2)+' GiB\n'):''
+ const state=({not_detected:'Not detected',unmounted:'Unmounted',ready:'Ready',busy:'Busy',full:'Low space',error:'Unavailable'})[s.state]||s.state
+ el('sdInfo').textContent='microSD: '+state+'\n'+detail+'Active storage: '+s.active.toUpperCase()+
+  '\nTTS playback: '+(s.tts_mode==='preload'?'Preload':'Adaptive streaming')+'\nLast error: '+(s.last_error||'None')
+ el('sdMode').value=s.mode
+ return s
+}
+async function storageAction(action,data={}){
+ let s=await request('storage/'+action,data)
+ for(let i=0;s.busy&&i<40;i++){
+  await new Promise(resolve=>setTimeout(resolve,300))
+  s=await request('storage')
+ }
+ await storageInfo(s)
+ return s.busy?'Still busy. Refresh to check.':s.last_error?'Storage: '+s.last_error:'Storage updated.'
+}
+bind('sdRefresh',async()=>{await storageInfo()})
+bind('sdSave',()=>storageAction('settings',{mode:el('sdMode').value}))
+for(const action of ['test','rescan','unmount','cleanup'])bind(action,()=>storageAction(action))
 function bind(id,action){
  const target=el(id)
  target.addEventListener(target.tagName==='FORM'?'submit':'click',async e=>{

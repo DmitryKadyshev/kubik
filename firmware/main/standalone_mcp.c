@@ -1,3 +1,4 @@
+#include "storage_sd.h"
 #include "voice_local.h"
 #include "device_push.h"
 #include "device_api.h"
@@ -139,6 +140,7 @@ static bool headers_allowed(httpd_req_t *req) {
 
 static bool call_tool(const char *name, cJSON *args, char *out, size_t cap, void *ctx) {
     (void)ctx;
+    if (!strcmp(name,"kubik_storage_status")) { sd_card_info(out,cap); return true; }
     if (!strcmp(name, "kubik_get_status")) {
         char fields[200];
         device_status_fields(fields, sizeof fields);
@@ -282,7 +284,30 @@ static esp_err_t voice_settings(httpd_req_t *req) {
     return err;
 }
 
+static esp_err_t storage_action(httpd_req_t *req) {
+    if (!access_allowed(req,true)) return ESP_FAIL;
+    cJSON *args=rest_args(req);
+    if (!args) return ESP_FAIL;
+    int code=storage_command(req->user_ctx,args);
+    cJSON_Delete(args);
+    if (code==400) return status(req,"400 Bad Request",true);
+    if (code==409) return status(req,"409 Conflict",true);
+    if (code>=500) return status(req,"503 Service Unavailable",true);
+    char out[448];
+    sd_card_info(out,sizeof out);
+    if (code==202) httpd_resp_set_status(req,"202 Accepted");
+    httpd_resp_set_type(req,"application/json");
+    httpd_resp_set_hdr(req,"Cache-Control","no-store");
+    return httpd_resp_sendstr(req,out);
+}
+
 static const httpd_uri_t routes[] = {
+    {.uri="/api/v1/storage",.method=HTTP_GET,.handler=rest,.user_ctx="kubik_storage_status"},
+    {.uri="/api/v1/storage/settings",.method=HTTP_POST,.handler=storage_action,.user_ctx="settings"},
+    {.uri="/api/v1/storage/test",.method=HTTP_POST,.handler=storage_action,.user_ctx="test"},
+    {.uri="/api/v1/storage/cleanup",.method=HTTP_POST,.handler=storage_action,.user_ctx="cleanup"},
+    {.uri="/api/v1/storage/unmount",.method=HTTP_POST,.handler=storage_action,.user_ctx="unmount"},
+    {.uri="/api/v1/storage/rescan",.method=HTTP_POST,.handler=storage_action,.user_ctx="rescan"},
     {.uri="/api/v1/agent/status", .method=HTTP_POST, .handler=rest, .user_ctx="kubik_set_status"},
     {.uri="/api/v1/agent/status", .method=HTTP_GET, .handler=rest, .user_ctx="kubik_agent_status"},
     {.uri="/api/v1/speak", .method=HTTP_POST, .handler=rest, .user_ctx="kubik_speak"},

@@ -4,7 +4,7 @@
 #include "cJSON.h"
 #include "mcp_json.h"
 
-#define MCP_RESULT_CAP 896
+#define MCP_RESULT_CAP 1152
 #define MCP_PROTOCOL_VERSION "2025-11-25"
 
 typedef bool (*mcp_tool_fn)(const char *name, cJSON *args, char *out, size_t cap, void *ctx);

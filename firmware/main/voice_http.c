@@ -1,3 +1,4 @@
+#include "storage_sd.h"
 #include "voice_local.h"
 #include "audio.h"
 #include "tls_mem.h"
@@ -102,7 +103,7 @@ static bool transcript(client_t c,char *out,size_t cap) {
 static bool play_frame(unsigned sent,int16_t *pcm,ima_state_t *encoder) {
     uint8_t frame[483];
     if (!sent) {
-        stats->first_ms=elapsed_ms();
+        if (!stats->sd) stats->first_ms=elapsed_ms();
         stats->window_ms=audio_tts_begin();
         if (!stats->window_ms) { stats->stage="ring_alloc"; return false; }
     }
@@ -119,14 +120,20 @@ static bool finish_pcm(bool ok) {
     audio_stream_end();
     while (ok && !audio_stream_drained() && !timed_out()) vTaskDelay(pdMS_TO_TICKS(20));
     stats->played_ms=audio_stream_played_ms();
+    if (stats->played_ms) stats->playback_start_ms=audio_stream_started_ms()-(uint32_t)(started_us/1000);
     audio_stream_gaps(&stats->gaps,&stats->gap_ms);
     audio_stream_stop();
     return ok && !timed_out();
 }
 
 static int read_pcm(client_t c,int16_t *pcm,unsigned sent) {
+    if (!c) {
+        stats->stage="sd_read";
+        return timed_out() ? -1 : storage_read(pcm,1920);
+    }
     stats->stage="read";
     int n=read_block(c,pcm,1920);
+    if (n>=0) stats->download_ms=elapsed_ms();
     if (n>0 && (n&1)) { stats->stage="odd_pcm"; return -1; }
     if (!n && !sent) stats->stage="empty_pcm";
     return n;
@@ -153,6 +160,45 @@ static bool play_pcm(client_t c) {
     return finish_pcm(ok);
 }
 
+static bool download_pcm(client_t c,uint8_t *buf) {
+    while (!timed_out()) {
+        stats->stage="read";
+        int n=read_block(c,buf,4096);
+        if (n<0) return false;
+        if (!n) break;
+        if (!stats->file_bytes) stats->first_ms=elapsed_ms();
+        stats->stage="sd_write";
+        if (!storage_write(buf,n)) return false;
+        stats->file_bytes+=n;
+        if (n<4096) break;
+    }
+    stats->download_ms=elapsed_ms();
+    stats->stage="length";
+    return !timed_out() && stats->file_bytes && !(stats->file_bytes&1) &&
+           esp_http_client_is_complete_data_received(c);
+}
+
+static bool preload(client_t c) {
+    stats->stage="download_alloc";
+    uint8_t *buf=malloc(4096);
+    if (!buf) return false;
+    bool ok=download_pcm(c,buf);
+    free(buf);
+    return ok;
+}
+
+static bool play_local(void) {
+    stats->stage="sd_verify";
+    deadline=esp_timer_get_time()+15000000;
+    uint8_t *buf=malloc(4096);
+    if (!buf) return false;
+    bool valid=storage_verify(buf,4096,timed_out);
+    free(buf);
+    if (!valid || timed_out()) return false;
+    deadline=esp_timer_get_time()+60000000;
+    return play_pcm(NULL);
+}
+
 static esp_err_t response_header(esp_http_client_event_t *event) {
     if (event->event_id==HTTP_EVENT_ON_HEADER && !strcasecmp(event->header_key,"Content-Type")) {
         const char *type=event->header_value;
@@ -172,7 +218,7 @@ static const char *receive(client_t c,bool speech,bool *pcm,char *out,size_t cap
     if (code==429) return "provider_limit";
     if (code!=200) return "provider_error";
     stats->stage=speech ? "format" : "transcript";
-    if (speech) return *pcm && play_pcm(c) ? NULL : "playback_error";
+    if (speech) return *pcm && (stats->sd ? preload(c) : play_pcm(c)) ? NULL : "playback_error";
     return transcript(c,out,cap) ? NULL : "transcript_error";
 }
 
@@ -187,10 +233,7 @@ static void diagnose(client_t c,const char *error) {
     if (!stats->tls && tls!=ESP_ERR_NOT_SUPPORTED) stats->tls=tls;
 }
 
-const char *voice_request(const char *text,char *out,size_t cap,voice_diag_t *diag) {
-    stats=diag;
-    *stats=(voice_diag_t){.stage="init"};
-    started_us=esp_timer_get_time();
+static const char *transfer(const char *text,char *out,size_t cap) {
     const voice_config_t *v=voice_config();
     const provider_t *p=text ? &v->tts : &v->stt;
     char url[180],auth[268];
@@ -217,5 +260,26 @@ const char *voice_request(const char *text,char *out,size_t cap,voice_diag_t *di
     diagnose(c,error);
     esp_http_client_cleanup(c);
     if (secure_tts) tls_mem_speech(false);
+    return error;
+}
+
+const char *voice_request(const char *text,char *out,size_t cap,voice_diag_t *diag) {
+    stats=diag;
+    *stats=(voice_diag_t){.stage="init",.tts=text!=NULL};
+    started_us=esp_timer_get_time();
+    if (text) {
+        stats->fallback=storage_begin();
+        stats->sd=!stats->fallback;
+    }
+    const char *error=transfer(text,out,cap);
+    if (stats->sd) {
+        if (!error && !play_local()) error="playback_error";
+        if (!storage_finish() && !error) {
+            stats->stage="sd_cleanup";
+            error="storage_error";
+        }
+        if (!error) stats->stage="done";
+        stats->total_ms=elapsed_ms();
+    }
     return error;
 }

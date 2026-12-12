@@ -27,7 +27,9 @@ bool voice_say(const char *text);
 void voice_status(char *out, size_t cap);
 bool voice_cancelled(void);
 typedef struct {
-    const char *stage;
+    const char *stage, *fallback;
+    bool tts, sd;
+    uint32_t file_bytes, download_ms, playback_start_ms;
     int http, tls, socket_error;
     uint32_t first_ms, window_ms, played_ms, gaps, gap_ms, total_ms;
 } voice_diag_t;

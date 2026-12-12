@@ -40,6 +40,11 @@ def main():
     request("/api/v1/screen", {"state": "restart"}, 400)
     request("/api/v1/events/stream", expected=401, Authorization="Bearer invalid")
     request("/api/v1/voice", expected=401, Authorization="Bearer invalid")
+    request("/api/v1/storage", expected=401, Authorization="Bearer invalid")
+    for action in ("unmount", "test", "cleanup", "rescan", "settings"):
+        request("/api/v1/storage/" + action, {}, 401, Authorization="Bearer invalid")
+        request("/api/v1/storage/" + action, {"path": "/other"}, 400)
+    request("/api/v1/storage/settings", {"mode": "bad"}, 400)
     settings = request("/api/v1/voice")
     for direction in ("stt", "tts"):
         assert "key" not in settings[direction] and isinstance(settings[direction]["has_key"], bool)
@@ -50,7 +55,7 @@ def main():
     rpc("initialize", protocolVersion="2025-11-25", capabilities={}, clientInfo=dict(name="smoke", version="1"))
     request("/mcp", dict(jsonrpc="2.0", method="notifications/initialized"), 202)
     tools = {t["name"] for t in rpc("tools/list")["tools"]}
-    routes = {"status": "get_status", "capabilities": "capabilities",
+    routes = {"storage": "storage_status", "status": "get_status", "capabilities": "capabilities",
               "animation": "animation_status", "events": "events", "voice/status": "voice_status",
               "agent/status": "agent_status", "messages/next": "next_message"}
     assert tools == {"kubik_" + t for t in [*routes.values(), "settings", "animate", "cancel", "screen", "speech", "card", "say", "set_status", "speak", "ack_message"]}

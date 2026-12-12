@@ -43,7 +43,7 @@ static SemaphoreHandle_t s_ring_lock;  // begin/write on link task; release on s
 static volatile size_t s_rd, s_wr;  // monotonically increasing byte counters
 static volatile bool s_prebuf, s_ended, s_active;
 static volatile uint32_t s_played_bytes, s_gaps, s_gap_frames, s_mix_max_us, s_write_max_us;
-static volatile uint32_t s_stream_epoch;
+static volatile uint32_t s_stream_epoch, s_first_decode_ms;
 static volatile size_t s_prebuf_bytes;
 static int64_t s_start_deadline_us;
 static uint32_t s_pending_gap_frames;
@@ -77,6 +77,7 @@ static unsigned stream_begin(bool http) {
     s_ended = false;
     s_active = have;
     s_played_bytes = 0;
+    s_first_decode_ms = 0;
     s_dec = (ima_state_t){0};
     s_dec_set = false;
     portEXIT_CRITICAL(&s_ring_mux);
@@ -161,6 +162,7 @@ static void output_written(void) {
     s_output_in_flight = false;
     portEXIT_CRITICAL(&s_ring_mux);
 }
+uint32_t audio_stream_started_ms(void) { return s_first_decode_ms; }
 uint32_t audio_stream_played_ms(void) { return s_played_bytes / RING_BYTES_PER_MS; }
 static volatile bool s_speech_audible;
 bool audio_stream_playing(void) { return s_speech_audible; }
@@ -223,6 +225,7 @@ static bool decode_speech_frame(size_t available, int16_t *samples, int32_t *mix
     portENTER_CRITICAL(&s_ring_mux);
     if (s_active) { s_output_in_flight = true; s_rd += wanted; }
     portEXIT_CRITICAL(&s_ring_mux);
+    if (!s_played_bytes) s_first_decode_ms = (uint32_t)(esp_timer_get_time() / 1000);
     s_played_bytes += wanted;
     ima_decode(&s_dec, encoded, wanted, samples);
     int sample_count = wanted * 2;

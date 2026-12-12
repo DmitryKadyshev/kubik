@@ -138,6 +138,8 @@ static bool device_command(const char *name, cJSON *args, char *out, size_t cap)
 
 static bool push_active(void) { return false; }
 static esp_err_t push_subscribe(httpd_req_t *req) { (void)req; return ESP_OK; }
+static void sd_card_info(char *out,size_t cap) { snprintf(out,cap,"{}"); }
+static int storage_command(const char *action,const cJSON *args) { (void)action;(void)args;return 409; }
 static bool voice_save(const cJSON *args) { (void)args; return false; }
 static bool voice_busy(void) { return false; }
 static char *voice_public_config(void) { return NULL; }

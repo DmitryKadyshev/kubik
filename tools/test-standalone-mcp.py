@@ -8,9 +8,13 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def native_source(temporary, source, fixture, marker):
+def production_body(source):
     production = (ROOT / f"firmware/main/{source}.c").read_text()
-    production = "\n".join(line for line in production.splitlines() if not line.startswith("#include"))
+    return "\n".join(line for line in production.splitlines() if not line.startswith("#include"))
+
+
+def native_source(temporary, source, fixture, marker):
+    production = production_body(source)
     template = (ROOT / f"firmware/sim/{fixture}.c").read_text()
     target = Path(temporary) / f"{fixture}.c"
     target.write_text(template.replace(marker, production))
@@ -39,6 +43,11 @@ def main():
         agent_exe = str(Path(temporary) / "agent-test")
         subprocess.run([*flags, agent, str(json / "cJSON.c"), "-lm", "-o", agent_exe], cwd=ROOT, check=True)
         subprocess.run([agent_exe], cwd=ROOT, check=True)
+        sd = native_source(temporary, "storage_sd", "storage_test", "/* PRODUCTION_STORAGE */")
+        Path(sd).write_text(Path(sd).read_text().replace("/* PRODUCTION_VOICE */", production_body("voice_http")))
+        sd_exe = str(Path(temporary) / "sd-test")
+        subprocess.run([*flags, "-Ifirmware/sim", sd, "firmware/main/ima_adpcm.c", "firmware/main/mcp_json.c", str(json / "cJSON.c"), "-lm", "-o", sd_exe], cwd=ROOT, check=True)
+        subprocess.run([sd_exe], cwd=temporary, check=True)
         voice = native_source(temporary, "voice_config", "voice_config_test", "/* PRODUCTION_VOICE_CONFIG */")
         voice_exe = str(Path(temporary) / "voice-config-test")
         subprocess.run([*flags, voice, str(json / "cJSON.c"), "-lm", "-o", voice_exe], cwd=ROOT, check=True)

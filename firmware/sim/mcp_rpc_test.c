@@ -65,7 +65,7 @@ static void protocol(void) {
     expect_error("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"cursor\":\"bad\"}}", 200, -32602);
     cJSON *r = request("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\"}", 200);
     cJSON *data = cJSON_GetObjectItemCaseSensitive(r, "result");
-    assert(cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(data, "tools")) == 17);
+    assert(cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(data, "tools")) == 18);
     cJSON_Delete(r);
 }
 

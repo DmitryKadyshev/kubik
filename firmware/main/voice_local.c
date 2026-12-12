@@ -49,10 +49,20 @@ static void publish(const char *name,const char *text) {
     push_event(name,0);
 }
 
+static bool add_storage(cJSON *v,const voice_diag_t *d) {
+    if (!d->tts) return true;
+    return cJSON_AddStringToObject(v,"storage",d->sd?"sd":"ram") &&
+        cJSON_AddStringToObject(v,"playback_mode",d->sd?"preload":"adaptive") &&
+        cJSON_AddNumberToObject(v,"download_ms",d->download_ms) &&
+        cJSON_AddNumberToObject(v,"file_bytes",d->file_bytes) &&
+        cJSON_AddNumberToObject(v,"playback_start_ms",d->playback_start_ms) &&
+        (!d->fallback || cJSON_AddStringToObject(v,"fallback",d->fallback));
+}
+
 static bool add_diagnostics(cJSON *j,const voice_diag_t *d) {
     if (!d->stage) return true;
     cJSON *v=cJSON_AddObjectToObject(j,"diag");
-    return v && cJSON_AddStringToObject(v,"stage",d->stage) &&
+    return v && add_storage(v,d) && cJSON_AddStringToObject(v,"stage",d->stage) &&
         cJSON_AddNumberToObject(v,"http",d->http) && cJSON_AddNumberToObject(v,"tls",d->tls) &&
         cJSON_AddNumberToObject(v,"errno",d->socket_error) && cJSON_AddNumberToObject(v,"first_ms",d->first_ms) &&
         cJSON_AddNumberToObject(v,"window_ms",d->window_ms) && cJSON_AddNumberToObject(v,"played_ms",d->played_ms) &&
