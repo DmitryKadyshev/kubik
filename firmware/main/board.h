@@ -30,6 +30,7 @@
 #define PIN_KEY 10   // "IO10" key, active low: push-to-talk
 #define PIN_BOOT 9   // BOOT key, active low (strapping pin)
 #define PIN_PWR 18   // PWR key via inverter, active high; AXP2101 PWRON
+#define PIN_SD_CS 6  // microSD chip select "SDCS" on the shared QSPI bus (schematic); no card detect
 
 #define LCD_W 480
 #define LCD_H 480
@@ -47,6 +48,7 @@ void display_begin(int x0, int y0, int x1, int y1);
 void display_write(const uint16_t *pixels, int count, bool last);
 void display_end(void);
 void display_wait_idle(void);
+void display_yield_storage(void);
 void display_set_brightness(uint8_t level_0_255);
 void display_power(bool on);
 void display_panel_init(void);     // power-cycle and re-initialise the panel (between frames only)

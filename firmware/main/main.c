@@ -365,6 +365,7 @@ static void display_task(void *arg) {
         face_mode_t frame_mode = update_scene(&scene, dt, powered);
         int64_t t_face = esp_timer_get_time();
         bool presented = powered && present_frame(f, &rs, &scene);
+        display_yield_storage();
         int64_t t1 = esp_timer_get_time();
         int fps = frame_rate(frame_mode, &frame_avg_us, t1 - t0);
         stats.slow_frames += fps == 20;

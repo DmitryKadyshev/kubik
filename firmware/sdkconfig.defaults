@@ -96,3 +96,9 @@ CONFIG_LWIP_TCP_SND_BUF_DEFAULT=8640
 
 # Project lwIP hook sizes NODELAY records without full-MSS padding.
 CONFIG_LWIP_TCP_OVERSIZE_MSS=y
+
+# The only FAT volume is a microSD with 512-byte logical sectors.
+CONFIG_FATFS_SECTOR_512=y
+# ESP-IDF 5.5 derives FF_MAX_SS from the larger of SD and WL sector sizes.
+CONFIG_WL_SECTOR_SIZE_512=y
+CONFIG_FATFS_PER_FILE_CACHE=n

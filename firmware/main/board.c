@@ -1,3 +1,4 @@
+#include "storage_sd.h"
 #include "board.h"
 
 #include <string.h>
@@ -186,6 +187,7 @@ static void display_init(void) {
         .post_cb = lcd_trans_done,
     };
     ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST, &dev, &s_lcd));
+    sd_card_boot(); // Enter SPI mode before the panel starts driving the shared pins.
     display_panel_init();
 }
 
@@ -233,6 +235,11 @@ void display_wait_idle(void) {
         ESP_ERROR_CHECK(spi_device_acquire_bus(s_lcd, portMAX_DELAY));
         spi_device_release_bus(s_lcd);
     }
+}
+
+// Only the LCD task may drain its queued DMA transfers and release its bus lease.
+void display_yield_storage(void) {
+    if (s_lcd_held && storage_bus_requested()) display_wait_idle();
 }
 
 static spi_transaction_ext_t *lcd_trans_next(void) {
