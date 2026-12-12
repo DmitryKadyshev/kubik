@@ -67,8 +67,39 @@ static void expressions(void) {
     cJSON_Delete(j);
 }
 
+static void completion(void) {
+    char out[896];
+    mascot_overlay_t o={0};
+    cJSON *done=cJSON_Parse("{\"status\":\"completed\",\"text\":\"Done\"}");
+    cJSON *work=cJSON_Parse("{\"status\":\"working\"}");
+    assert(agent_command("kubik_set_status",done,out,sizeof out));
+    now+=2999999;
+    agent_overlay(&o,false);
+    assert(o.active && !strcmp(o.text,"Done"));
+    now++;
+    assert(agent_command("kubik_agent_status",NULL,out,sizeof out));
+    assert(strstr(out,"\"status\":\"idle\""));
+    assert(agent_command("kubik_speak",done,out,sizeof out));
+    now+=60000000;
+    agent_overlay(&o,true);
+    assert(o.active && o.emotion==2);
+    agent_speech_done();
+    o.active=0;
+    agent_overlay(&o,false);
+    assert(!o.active && !o.text[0] && o.progress==-1 && !o.emotion);
+    assert(agent_command("kubik_speak",done,out,sizeof out));
+    assert(agent_command("kubik_set_status",work,out,sizeof out));
+    agent_speech_done();
+    now+=5000000;
+    assert(agent_command("kubik_agent_status",NULL,out,sizeof out));
+    assert(strstr(out,"\"status\":\"working\""));
+    cJSON_Delete(done);
+    cJSON_Delete(work);
+}
+
 int main(void) {
     inbox();
     expressions();
+    completion();
     puts("Agent FIFO, SSE selection, duplicate ACK, speech and status restoration passed");
 }
