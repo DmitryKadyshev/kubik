@@ -56,3 +56,4 @@ htmlcov/
 # CI download and compiler caches are not repository inputs.
 .ci-cache/
 firmware/.cache/
+.openclaw/
